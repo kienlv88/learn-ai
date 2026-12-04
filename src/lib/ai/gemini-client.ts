@@ -74,6 +74,19 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
   const startedAt = Date.now();
   const ai = new GoogleGenAI({ apiKey });
 
+  // Gemini Interactions API v1 requires array inputs to be wrapped in a `user_input` step
+  const normalizedInput =
+    typeof input === "string"
+      ? input
+      : input.length > 0 && input[0]?.type === "user_input"
+        ? input
+        : [
+            {
+              type: "user_input",
+              content: input,
+            },
+          ];
+
   let lastError = "";
   let attempts = 0;
 
@@ -83,7 +96,7 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
       const interaction = await withTimeout(
         ai.interactions.create({
           model,
-          input: input as unknown as Parameters<
+          input: normalizedInput as unknown as Parameters<
             typeof ai.interactions.create
           >[0]["input"],
           response_format: {
@@ -95,7 +108,27 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
         timeoutMs
       );
 
-      const rawText = interaction.output_text ?? "";
+      let rawText = interaction.output_text ?? "";
+      const maybeOutputs = (
+        interaction as unknown as { outputs?: Array<Record<string, unknown>> }
+      ).outputs;
+      if (!rawText && Array.isArray(maybeOutputs)) {
+        for (const out of maybeOutputs) {
+          if (typeof out.text === "string" && out.text.trim()) {
+            rawText = out.text;
+            break;
+          }
+          if (Array.isArray(out.content)) {
+            const textPart = (out.content as Array<Record<string, unknown>>).find(
+              (c) => c.type === "text" && typeof c.text === "string"
+            );
+            if (textPart && typeof textPart.text === "string") {
+              rawText = textPart.text;
+              break;
+            }
+          }
+        }
+      }
       const parsed = safeParseJsonObject<T>(rawText);
 
       if (parsed) {
