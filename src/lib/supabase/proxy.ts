@@ -1,0 +1,137 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import type { Database, UserRole } from "@/types/database.types";
+import { getSupabaseEnv } from "./env";
+
+function redirectWithCookies(
+  url: URL,
+  supabaseResponse: NextResponse
+): NextResponse {
+  const redirectResponse = NextResponse.redirect(url);
+  supabaseResponse.cookies.getAll().forEach((cookie) => {
+    redirectResponse.cookies.set(cookie);
+  });
+  supabaseResponse.headers.forEach((value, key) => {
+    if (
+      key.toLowerCase() === "cache-control" ||
+      key.toLowerCase() === "pragma" ||
+      key.toLowerCase() === "expires"
+    ) {
+      redirectResponse.headers.set(key, value);
+    }
+  });
+  return redirectResponse;
+}
+
+export function getDashboardPathByRole(role: UserRole): string {
+  return role === "teacher" ? "/teacher" : "/student";
+}
+
+export async function updateSession(request: NextRequest) {
+  let supabaseResponse = NextResponse.next({
+    request,
+  });
+
+  const { url, publishableKey } = getSupabaseEnv();
+
+  const supabase = createServerClient<Database>(url, publishableKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        );
+        supabaseResponse = NextResponse.next({
+          request,
+        });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          supabaseResponse.cookies.set(name, value, options)
+        );
+        Object.entries(headers).forEach(([key, value]) =>
+          supabaseResponse.headers.set(key, value)
+        );
+      },
+    },
+  });
+
+  // Always validate JWT claims via getClaims() on the server
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const userId = typeof claims?.sub === "string" ? claims.sub : null;
+
+  const pathname = request.nextUrl.pathname;
+  const isTeacherRoute =
+    pathname === "/teacher" || pathname.startsWith("/teacher/");
+  const isStudentRoute =
+    pathname === "/student" || pathname.startsWith("/student/");
+  const isClassroomRoute =
+    pathname === "/classroom" || pathname.startsWith("/classroom/");
+  const isDashboardRoot = pathname === "/dashboard";
+  const isAuthPage = pathname === "/login" || pathname === "/register";
+
+  // 1. Block unauthenticated access to protected routes
+  if (
+    !userId &&
+    (isTeacherRoute || isStudentRoute || isClassroomRoute || isDashboardRoot)
+  ) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+    return redirectWithCookies(loginUrl, supabaseResponse);
+  }
+
+  // 2. Resolve authoritative role for authenticated users on role-sensitive routes
+  if (
+    userId &&
+    (isTeacherRoute || isStudentRoute || isDashboardRoot || isAuthPage)
+  ) {
+    const appMeta = claims?.app_metadata as Record<string, unknown> | undefined;
+    let role: UserRole | null =
+      appMeta?.role === "teacher" || appMeta?.role === "student"
+        ? appMeta.role
+        : null;
+
+    if (!role) {
+      const { data: profile } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profile?.role === "teacher" || profile?.role === "student") {
+        role = profile.role;
+      }
+    }
+
+    if (role) {
+      // Redirect logged-in users away from /login, /register, or /dashboard to their role dashboard
+      if (isAuthPage || isDashboardRoot) {
+        const targetUrl = request.nextUrl.clone();
+        targetUrl.pathname = getDashboardPathByRole(role);
+        targetUrl.search = "";
+        return redirectWithCookies(targetUrl, supabaseResponse);
+      }
+
+      // Strictly block cross-role access
+      if (isTeacherRoute && role !== "teacher") {
+        const deniedUrl = request.nextUrl.clone();
+        deniedUrl.pathname = "/student";
+        deniedUrl.search = "";
+        deniedUrl.searchParams.set("denied", "teacher");
+        return redirectWithCookies(deniedUrl, supabaseResponse);
+      }
+
+      if (isStudentRoute && role !== "student") {
+        const deniedUrl = request.nextUrl.clone();
+        deniedUrl.pathname = "/teacher";
+        deniedUrl.search = "";
+        deniedUrl.searchParams.set("denied", "student");
+        return redirectWithCookies(deniedUrl, supabaseResponse);
+      }
+    }
+  }
+
+  return supabaseResponse;
+}

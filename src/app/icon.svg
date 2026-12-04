@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="learnAiBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="52%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="learnAiSpark" x1="38" y1="10" x2="54" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#learnAiBg)" />
+  <path
+    d="M16 23.5C16 21.567 17.567 20 19.5 20H26.2C28.95 20 31.32 21.59 32 23.85C32.68 21.59 35.05 20 37.8 20H44.5C46.433 20 48 21.567 48 23.5V41.5C48 43.157 46.657 44.5 45 44.5H37.2C34.95 44.5 32.95 45.65 32 47.4C31.05 45.65 29.05 44.5 26.8 44.5H19C17.343 44.5 16 43.157 16 41.5V23.5Z"
+    stroke="white"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path d="M32 24V46.5" stroke="white" stroke-width="3" stroke-linecap="round" />
+  <path
+    d="M46 11L47.9 16.1L53 18L47.9 19.9L46 25L44.1 19.9L39 18L44.1 16.1L46 11Z"
+    fill="url(#learnAiSpark)"
+  />
+</svg>
