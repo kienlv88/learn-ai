@@ -2,6 +2,43 @@ export type QuestionType = "mcq" | "fill_blank" | "short_answer";
 export type QuestionDifficulty = "nhan_biet" | "thong_hieu" | "van_dung";
 export type AssignmentStatus = "draft" | "published";
 
+export const GRADE_LEVEL_GROUPS: ReadonlyArray<{
+  label: string;
+  grades: ReadonlyArray<{ value: string; label: string }>;
+}> = [
+  {
+    label: "Tiểu học (Lớp 1 – 5)",
+    grades: [
+      { value: "1", label: "Lớp 1" },
+      { value: "2", label: "Lớp 2" },
+      { value: "3", label: "Lớp 3" },
+      { value: "4", label: "Lớp 4" },
+      { value: "5", label: "Lớp 5" },
+    ],
+  },
+  {
+    label: "THCS (Lớp 6 – 9)",
+    grades: [
+      { value: "6", label: "Lớp 6" },
+      { value: "7", label: "Lớp 7" },
+      { value: "8", label: "Lớp 8" },
+      { value: "9", label: "Lớp 9" },
+    ],
+  },
+  {
+    label: "THPT (Lớp 10 – 12)",
+    grades: [
+      { value: "10", label: "Lớp 10" },
+      { value: "11", label: "Lớp 11" },
+      { value: "12", label: "Lớp 12" },
+    ],
+  },
+  {
+    label: "Khác",
+    grades: [{ value: "Đại học", label: "Đại học / Khác" }],
+  },
+];
+
 export type McqOption = {
   id: "A" | "B" | "C" | "D";
   text: string;

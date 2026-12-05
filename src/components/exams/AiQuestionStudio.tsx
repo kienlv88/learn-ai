@@ -4,25 +4,67 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  Brain,
+  Camera,
   CheckCircle2,
+  Copy,
   Database,
+  FileText,
   FileUp,
+  ImagePlus,
   KeyRound,
   Loader2,
   Plus,
   Send,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { saveQuestionsToBankAction } from "@/app/actions/exams";
+import { analyzeAndOptimizeHandwrittenPhoto } from "@/lib/image-quality";
 import { AssignModal } from "./AssignModal";
 import {
   DIFFICULTY_LABELS,
+  GRADE_LEVEL_GROUPS,
   QUESTION_TYPE_LABELS,
   type QuestionDifficulty,
   type QuestionType,
   type StandardQuestion,
 } from "@/types/exam.types";
+
+type ExamImagePreview = {
+  id: string;
+  file: File;
+  previewUrl: string;
+  warning: string | null;
+};
+
+const PROMPT_PRESETS = [
+  {
+    label: "Toán Lớp 3 (Lời văn thực tế)",
+    subject: "Toán học",
+    grade: "3",
+    topic: "Phép nhân và phép chia trong phạm vi 1000",
+    prompt:
+      "Tạo đề luyện tập cho học sinh Lớp 3 theo chương trình GDPT 2018. Ngôn ngữ gần gũi, số liệu chẵn đẹp. Có 2 bài toán lời văn thực tế gắn với mua đồ dùng học tập và chia kẹo, tránh số lẻ.",
+  },
+  {
+    label: "Tiếng Anh Lớp 8 (Ngữ pháp & Đọc hiểu)",
+    subject: "Tiếng Anh",
+    grade: "8",
+    topic: "Thì Quá khứ đơn và Quá khứ tiếp diễn",
+    prompt:
+      "Thiết kế đề kiểm tra 15 phút cho học sinh Lớp 8 kiểm tra phân biệt Past Simple vs Past Continuous, có câu chia động từ trong ngoặc và 1 câu viết lại câu tự luận ngắn kèm giải thích tiếng Việt dễ hiểu.",
+  },
+  {
+    label: "Toán Lớp 12 (Vận dụng THPT)",
+    subject: "Toán học",
+    grade: "12",
+    topic: "Cực trị và GTLN-GTNN của hàm số",
+    prompt:
+      "Biên soạn đề bám sát cấu trúc đề thi tốt nghiệp THPT mới, tăng cường câu hỏi thông hiểu và 1 câu tự luận vận dụng thực tế tối ưu hóa chi phí/diện tích có thang điểm chấm từng bước rõ ràng.",
+  },
+];
 
 type SimpleClassOption = {
   id: string;
@@ -48,9 +90,14 @@ export function AiQuestionStudio({
   const router = useRouter();
 
   // Generator Form State
+  const [generationMode, setGenerationMode] = useState<"prompt" | "image">("prompt");
+  const [imageStrategy, setImageStrategy] = useState<
+    "clone_similar" | "digitize_exact"
+  >("clone_similar");
   const [subject, setSubject] = useState(defaultSubject);
   const [gradeLevel, setGradeLevel] = useState(defaultGradeLevel);
   const [topic, setTopic] = useState(defaultTopic);
+  const [detailedPrompt, setDetailedPrompt] = useState("");
   const [difficulties, setDifficulties] = useState<QuestionDifficulty[]>([
     "nhan_biet",
     "thong_hieu",
@@ -61,11 +108,15 @@ export function AiQuestionStudio({
   const [shortAnswerCount, setShortAnswerCount] = useState(1);
   const [lectureText, setLectureText] = useState("");
   const [lectureFile, setLectureFile] = useState<File | null>(null);
+  const [examImages, setExamImages] = useState<ExamImagePreview[]>([]);
+  const [processingImages, setProcessingImages] = useState(false);
   const [customApiKey, setCustomApiKey] = useState("");
   const [showKeyInput, setShowKeyInput] = useState(!hasServerGeminiKey);
 
   // Generated Editable Questions State
   const [questions, setQuestions] = useState<StandardQuestion[]>([]);
+  const [analysisSummary, setAnalysisSummary] = useState<string | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +126,53 @@ export function AiQuestionStudio({
   const [assignModalOpen, setAssignModalOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const examImageInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleExamImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    if (examImages.length + files.length > 4) {
+      setError("Tối đa 4 ảnh đề bài tập cho mỗi lần phân tích AI.");
+      return;
+    }
+
+    setProcessingImages(true);
+    setError(null);
+    try {
+      const nextItems: ExamImagePreview[] = [];
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) continue;
+        const assessed = await analyzeAndOptimizeHandwrittenPhoto(file);
+        nextItems.push({
+          id: crypto.randomUUID(),
+          file: assessed.optimizedFile,
+          previewUrl: URL.createObjectURL(assessed.optimizedFile),
+          warning: assessed.warning,
+        });
+      }
+      if (nextItems.length > 0) {
+        setExamImages((prev) => [...prev, ...nextItems]);
+      }
+    } catch {
+      setError("Không thể xử lý ảnh đề tải lên. Vui lòng thử ảnh khác.");
+    } finally {
+      setProcessingImages(false);
+    }
+  }
+
+  function removeExamImage(id: string) {
+    setExamImages((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  function applyPreset(preset: (typeof PROMPT_PRESETS)[number]) {
+    setGenerationMode("prompt");
+    setSubject(preset.subject);
+    setGradeLevel(preset.grade);
+    setTopic(preset.topic);
+    setDetailedPrompt(preset.prompt);
+  }
 
   function toggleDifficulty(d: QuestionDifficulty) {
     setDifficulties((prev) => {
@@ -90,12 +188,27 @@ export function AiQuestionStudio({
     setError(null);
     setNotice(null);
     setSavedSuccess(null);
+    setAnalysisSummary(null);
 
-    if (!topic.trim()) {
-      setError("Vui lòng nhập Chủ đề bài học để sinh câu hỏi.");
+    if (generationMode === "image" && examImages.length === 0) {
+      setError(
+        "Vui lòng tải lên ít nhất 1 ảnh chụp đề bài tập để AI phân tích hình ảnh."
+      );
       return;
     }
-    if (mcqCount + fillBlankCount + shortAnswerCount <= 0) {
+
+    if (
+      generationMode === "prompt" &&
+      !topic.trim() &&
+      !detailedPrompt.trim()
+    ) {
+      setError(
+        "Vui lòng nhập Chủ đề hoặc Mô tả chi tiết yêu cầu để AI phân tích và sinh đề."
+      );
+      return;
+    }
+
+    if (generationMode !== "image" && mcqCount + fillBlankCount + shortAnswerCount <= 0) {
       setError("Tổng số câu hỏi cần lớn hơn 0.");
       return;
     }
@@ -103,9 +216,12 @@ export function AiQuestionStudio({
     setGenerating(true);
     try {
       const fd = new FormData();
+      fd.set("generation_mode", generationMode);
+      fd.set("image_strategy", imageStrategy);
       fd.set("subject", subject.trim());
       fd.set("grade_level", gradeLevel);
       fd.set("topic", topic.trim());
+      fd.set("detailed_prompt", detailedPrompt.trim());
       fd.set("difficulties", difficulties.join(","));
       fd.set("mcq_count", String(mcqCount));
       fd.set("fill_blank_count", String(fillBlankCount));
@@ -116,6 +232,9 @@ export function AiQuestionStudio({
       }
       if (lectureFile) {
         fd.set("lecture_file", lectureFile);
+      }
+      for (const img of examImages) {
+        fd.append("exam_images", img.file);
       }
 
       const res = await fetch("/api/ai/generate-questions", {
@@ -129,6 +248,8 @@ export function AiQuestionStudio({
       } else {
         setQuestions(data.questions ?? []);
         setSourceBadge(data.source ?? "gemini");
+        setAnalysisSummary(data.analysisSummary ?? null);
+        setLatencyMs(typeof data.latencyMs === "number" ? data.latencyMs : null);
         if (data.notice) {
           setNotice(data.notice);
         }
@@ -279,6 +400,67 @@ export function AiQuestionStudio({
           </div>
         ) : null}
 
+        {/* Generation Mode Switcher: Deep Prompt vs Exam Image Vision */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setGenerationMode("prompt")}
+            className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition cursor-pointer ${
+              generationMode === "prompt"
+                ? "border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-600/15"
+                : "border-slate-200 bg-slate-50/40 hover:border-slate-300"
+            }`}
+          >
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                generationMode === "prompt"
+                  ? "bg-indigo-600 text-white"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              <Brain className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Mô tả chuyên sâu theo yêu cầu
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Mô tả mục tiêu, dạng bài, sách giáo khoa hoặc đối tượng học sinh
+                (Lớp 1–12) để AI phân tích sâu và tạo đề.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGenerationMode("image")}
+            className={`flex items-start gap-3 p-4 rounded-2xl border text-left transition cursor-pointer ${
+              generationMode === "image"
+                ? "border-violet-600 bg-violet-50/70 ring-2 ring-violet-600/15"
+                : "border-slate-200 bg-slate-50/40 hover:border-slate-300"
+            }`}
+          >
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                generationMode === "image"
+                  ? "bg-violet-600 text-white"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              <Camera className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-900">
+                Tải ảnh đề bài tập (AI Vision)
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                Tải ảnh chụp phiếu bài tập / đề giấy để AI đọc hình ảnh, sinh đề
+                tương tự hoặc số hóa thành bài thi online.
+              </p>
+            </div>
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -289,42 +471,231 @@ export function AiQuestionStudio({
               required
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="VD: Toán học"
+              placeholder="VD: Toán học, Tiếng Việt..."
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Khối lớp
+              Khối lớp (Lớp 1 – Lớp 12)
             </label>
             <select
               value={gradeLevel}
               onChange={(e) => setGradeLevel(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
             >
-              {["6", "7", "8", "9", "10", "11", "12", "Đại học"].map((g) => (
-                <option key={g} value={g}>
-                  Khối {g}
-                </option>
+              {GRADE_LEVEL_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.grades.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Chủ đề / Bài học trọng tâm
+              Chủ đề / Bài học trọng tâm{" "}
+              {generationMode === "image" ? "(tuỳ chọn — AI tự đọc từ ảnh)" : ""}
             </label>
             <input
               type="text"
-              required
+              required={generationMode === "prompt" && !detailedPrompt.trim()}
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="VD: Cực trị của hàm số / Dao động điều hòa"
+              placeholder="VD: Phân số lớp 5 / Cực trị hàm số lớp 12"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
             />
           </div>
         </div>
+
+        {/* Mode-specific Main Input Area */}
+        {generationMode === "image" ? (
+          <div className="rounded-2xl border border-violet-200 bg-violet-50/40 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <ImagePlus className="w-4 h-4 text-violet-600" />
+                  Ảnh chụp đề bài tập / trang sách ({examImages.length}/4 ảnh)
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Hỗ trợ ảnh chụp điện thoại, ảnh chụp màn hình đề thi — tự động
+                  nén tối ưu để AI đọc công thức và chữ viết nhanh, sắc nét.
+                </p>
+              </div>
+
+              <input
+                ref={examImageInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleExamImageSelect}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={processingImages || examImages.length >= 4}
+                onClick={() => examImageInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-xs transition cursor-pointer"
+              >
+                {processingImages ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Đang xử lý ảnh...</span>
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="w-4 h-4" />
+                    <span>Chọn ảnh đề bài tập</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {examImages.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {examImages.map((img, i) => (
+                  <div
+                    key={img.id}
+                    className="relative rounded-xl overflow-hidden border border-violet-200 bg-white aspect-4/3 shadow-2xs"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={img.previewUrl}
+                      alt={`Ảnh đề ${i + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-bold">
+                      Trang {i + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeExamImage(img.id)}
+                      title="Xóa ảnh này"
+                      className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-slate-900/80 hover:bg-rose-600 text-white transition cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div
+                onClick={() => examImageInputRef.current?.click()}
+                className="rounded-xl border-2 border-dashed border-violet-300 bg-white/80 hover:bg-white p-8 text-center cursor-pointer transition"
+              >
+                <Camera className="w-8 h-8 text-violet-400 mx-auto mb-2" />
+                <p className="text-xs sm:text-sm font-semibold text-slate-700">
+                  Nhấn vào đây để chọn ảnh chụp đề bài tập / phiếu bài tập
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Định dạng JPG, PNG, WebP (tối đa 4 trang đề mỗi lần)
+                </p>
+              </div>
+            )}
+
+            {/* Strategy Selector */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <label
+                className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+                  imageStrategy === "clone_similar"
+                    ? "border-violet-600 bg-white shadow-2xs"
+                    : "border-violet-200/70 bg-white/50 hover:bg-white"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="image_strategy"
+                  checked={imageStrategy === "clone_similar"}
+                  onChange={() => setImageStrategy("clone_similar")}
+                  className="mt-1 text-violet-600"
+                />
+                <div className="text-xs">
+                  <p className="font-bold text-slate-900 flex items-center gap-1">
+                    <Copy className="w-3.5 h-3.5 text-violet-600" />
+                    Sinh đề MỚI tương tự đề trong ảnh
+                  </p>
+                  <p className="text-slate-500 mt-0.5">
+                    Giữ nguyên dạng bài & mức độ khó trong ảnh nhưng đổi số liệu /
+                    ngữ cảnh mới hoàn toàn.
+                  </p>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+                  imageStrategy === "digitize_exact"
+                    ? "border-violet-600 bg-white shadow-2xs"
+                    : "border-violet-200/70 bg-white/50 hover:bg-white"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="image_strategy"
+                  checked={imageStrategy === "digitize_exact"}
+                  onChange={() => setImageStrategy("digitize_exact")}
+                  className="mt-1 text-violet-600"
+                />
+                <div className="text-xs">
+                  <p className="font-bold text-slate-900 flex items-center gap-1">
+                    <FileText className="w-3.5 h-3.5 text-violet-600" />
+                    Số hóa CHÍNH XÁC đề trong ảnh
+                  </p>
+                  <p className="text-slate-500 mt-0.5">
+                    Trích xuất nguyên vẹn các câu hỏi trong ảnh thành bài tập
+                    trực tuyến kèm đáp án & lời giải.
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Yêu cầu bổ sung cho AI khi xử lý ảnh (tuỳ chọn)
+              </label>
+              <textarea
+                rows={2}
+                value={detailedPrompt}
+                onChange={(e) => setDetailedPrompt(e.target.value)}
+                placeholder="VD: Chỉ sinh lại các bài tự luận trong ảnh và tăng thêm 2 câu trắc nghiệm củng cố; đổi số liệu chẵn đẹp cho học sinh trung bình..."
+                className="w-full rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/30 p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <Brain className="w-4 h-4 text-indigo-600" />
+                Mô tả chi tiết yêu cầu để AI phân tích chuyên sâu
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PROMPT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 text-[11px] font-semibold text-indigo-700 whitespace-nowrap transition cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              rows={4}
+              value={detailedPrompt}
+              onChange={(e) => setDetailedPrompt(e.target.value)}
+              placeholder="Mô tả chi tiết yêu cầu của bạn: bộ sách giáo khoa (Kết nối tri thức / Chân trời sáng tạo / Cánh diều), mục tiêu đánh giá, dạng bài mong muốn, đối tượng học sinh (khá giỏi hay cần củng cố nền tảng), ràng buộc số liệu..."
+              className="w-full rounded-xl border border-indigo-200 bg-white px-4 py-3 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+        )}
 
         {/* Difficulty & Question Type Counts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -453,12 +824,18 @@ export function AiQuestionStudio({
             {generating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Đang phân tích & Sinh câu hỏi...
+                {generationMode === "image"
+                  ? "AI đang đọc hình ảnh & sinh đề..."
+                  : "AI đang phân tích chuyên sâu & sinh đề..."}
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Sinh {mcqCount + fillBlankCount + shortAnswerCount} câu hỏi ngay
+                {generationMode === "image"
+                  ? imageStrategy === "digitize_exact"
+                    ? "Phân tích ảnh & Số hóa đề ngay"
+                    : "Phân tích ảnh & Sinh đề tương tự"
+                  : `Phân tích & Sinh ${mcqCount + fillBlankCount + shortAnswerCount} câu hỏi`}
               </>
             )}
           </button>
@@ -476,11 +853,12 @@ export function AiQuestionStudio({
                   điểm)
                 </h3>
                 {sourceBadge === "gemini" ? (
-                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold">
-                    Sinh bởi Gemini 2.5 Flash
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold whitespace-nowrap">
+                    Sinh bởi Gemini 4 Hydrogen
+                    {latencyMs ? ` (${(latencyMs / 1000).toFixed(1)}s)` : ""}
                   </span>
                 ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold whitespace-nowrap">
                     Chế độ Đề mẫu chuẩn JSON
                   </span>
                 )}
@@ -526,6 +904,18 @@ export function AiQuestionStudio({
               </button>
             </div>
           </div>
+
+          {analysisSummary ? (
+            <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200 px-4 py-3.5 text-xs sm:text-sm text-indigo-950 flex items-start gap-2.5 leading-relaxed">
+              <Brain className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold block mb-0.5">
+                  Phân tích chuyên sâu từ Trợ giảng AI:
+                </strong>
+                <span>{analysisSummary}</span>
+              </div>
+            </div>
+          ) : null}
 
           {notice ? (
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800">

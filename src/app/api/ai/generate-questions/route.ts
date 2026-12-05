@@ -153,6 +153,11 @@ function synthesizeFallbackQuestions(params: {
 const QUESTION_GENERATION_JSON_SCHEMA = {
   type: "object",
   properties: {
+    analysis_summary: {
+      type: "string",
+      description:
+        "Tóm tắt ngắn gọn (2-3 câu tiếng Việt) kết quả phân tích chuyên sâu yêu cầu hoặc hình ảnh đề bài tải lên (dạng bài, ma trận độ khó, điểm lưu ý sư phạm cho khối lớp).",
+    },
     questions: {
       type: "array",
       items: {
@@ -200,8 +205,22 @@ const QUESTION_GENERATION_JSON_SCHEMA = {
       },
     },
   },
-  required: ["questions"],
+  required: ["analysis_summary", "questions"],
 };
+
+function getPedagogicalLevelGuidance(gradeLevel: string): string {
+  const num = Number(gradeLevel);
+  if (Number.isFinite(num) && num >= 1 && num <= 5) {
+    return `Cấp Tiểu học (Lớp ${num} - CT GDPT 2018): Dùng ngôn ngữ trong sáng, gần gũi với học sinh nhỏ, số liệu đẹp dễ tính, tránh thuật ngữ trừu tượng vượt cấp.`;
+  }
+  if (Number.isFinite(num) && num >= 6 && num <= 9) {
+    return `Cấp THCS (Lớp ${num} - CT GDPT 2018): Chuẩn kiến thức kỹ năng THCS, kết hợp câu hỏi thực tiễn và lập luận chặt chẽ.`;
+  }
+  if (Number.isFinite(num) && num >= 10 && num <= 12) {
+    return `Cấp THPT (Lớp ${num} - CT GDPT 2018): Chuẩn cấu trúc kiểm tra/ôn thi THPT, công thức và lập luận chính xác.`;
+  }
+  return `Trình độ ${gradeLevel}: Biên soạn chuẩn xác, khoa học và phù hợp đối tượng người học.`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -214,9 +233,20 @@ export async function POST(request: Request) {
     }
 
     const formData = await request.formData();
+    const generationMode =
+      String(formData.get("generation_mode") ?? "prompt") === "image"
+        ? "image"
+        : "prompt";
+    const imageStrategy =
+      String(formData.get("image_strategy") ?? "clone_similar") ===
+      "digitize_exact"
+        ? "digitize_exact"
+        : "clone_similar";
+
     const subject = String(formData.get("subject") ?? "Toán học").trim();
     const gradeLevel = String(formData.get("grade_level") ?? "12").trim();
-    const topic = String(formData.get("topic") ?? "").trim();
+    const rawTopic = String(formData.get("topic") ?? "").trim();
+    const detailedPrompt = String(formData.get("detailed_prompt") ?? "").trim();
     const lectureText = String(formData.get("lecture_text") ?? "").trim();
     const customApiKey = String(formData.get("api_key") ?? "").trim();
     const forceFallback = formData.get("use_fallback") === "true";
@@ -244,25 +274,33 @@ export async function POST(request: Request) {
     );
 
     const totalRequested = mcqCount + fillBlankCount + shortAnswerCount;
-    if (!topic) {
-      return NextResponse.json(
-        { error: "Vui lòng nhập Chủ đề bài học để sinh câu hỏi." },
-        { status: 400 }
-      );
-    }
-    if (totalRequested <= 0) {
-      return NextResponse.json(
-        { error: "Tổng số lượng câu hỏi cần sinh phải lớn hơn 0." },
-        { status: 400 }
-      );
+
+    // Collect exam images (up to 4 photos) + optional lecture file
+    const rawExamImages = formData.getAll("exam_images");
+    const mediaParts: Array<
+      | { type: "image"; data: string; mime_type: string }
+      | { type: "document"; data: string; mime_type: string }
+    > = [];
+
+    for (const entry of rawExamImages.slice(0, 4)) {
+      if (entry instanceof File && entry.size > 0) {
+        if (entry.size > 15 * 1024 * 1024) {
+          return NextResponse.json(
+            { error: `Ảnh "${entry.name}" vượt quá giới hạn 15MB.` },
+            { status: 400 }
+          );
+        }
+        const buf = Buffer.from(await entry.arrayBuffer());
+        mediaParts.push({
+          type: "image",
+          data: buf.toString("base64"),
+          mime_type: entry.type || "image/jpeg",
+        });
+      }
     }
 
     const uploadedFile = formData.get("lecture_file");
     let extractedText = lectureText;
-    let inlinePart:
-      | { type: "image"; data: string; mime_type: string }
-      | { type: "document"; data: string; mime_type: string }
-      | null = null;
 
     if (uploadedFile instanceof File && uploadedFile.size > 0) {
       if (uploadedFile.size > 15 * 1024 * 1024) {
@@ -286,19 +324,54 @@ export async function POST(request: Request) {
         extractedText = [extractedText, fileText].filter(Boolean).join("\n\n");
       } else if (mime.startsWith("image/")) {
         const buf = Buffer.from(await uploadedFile.arrayBuffer());
-        inlinePart = {
+        mediaParts.push({
           type: "image",
           data: buf.toString("base64"),
           mime_type: mime,
-        };
+        });
       } else if (mime === "application/pdf") {
         const buf = Buffer.from(await uploadedFile.arrayBuffer());
-        inlinePart = {
+        mediaParts.push({
           type: "document",
           data: buf.toString("base64"),
           mime_type: "application/pdf",
-        };
+        });
       }
+    }
+
+    if (generationMode === "image" && mediaParts.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng tải lên ít nhất 1 ảnh chụp đề bài tập để AI phân tích và sinh đề.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const topic =
+      rawTopic ||
+      (detailedPrompt
+        ? detailedPrompt.slice(0, 80)
+        : generationMode === "image"
+          ? "Đề phân tích từ hình ảnh"
+          : "");
+
+    if (!topic) {
+      return NextResponse.json(
+        {
+          error:
+            "Vui lòng nhập Chủ đề bài học hoặc Mô tả chi tiết yêu cầu để AI sinh đề.",
+        },
+        { status: 400 }
+      );
+    }
+
+    if (generationMode !== "image" && totalRequested <= 0) {
+      return NextResponse.json(
+        { error: "Tổng số lượng câu hỏi cần sinh phải lớn hơn 0." },
+        { status: 400 }
+      );
     }
 
     const activeApiKey = await resolveGeminiApiKeyForTeacher(
@@ -312,18 +385,22 @@ export async function POST(request: Request) {
         gradeLevel,
         topic,
         difficulties,
-        mcqCount,
-        fillBlankCount,
-        shortAnswerCount,
-        lectureExcerpt: extractedText,
+        mcqCount: totalRequested > 0 ? mcqCount : 4,
+        fillBlankCount: totalRequested > 0 ? fillBlankCount : 1,
+        shortAnswerCount: totalRequested > 0 ? shortAnswerCount : 1,
+        lectureExcerpt: [detailedPrompt, extractedText]
+          .filter(Boolean)
+          .join("\n"),
       });
 
       return NextResponse.json({
         source: "smart_fallback",
         hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
+        analysisSummary:
+          "Đang chạy chế độ đề mẫu ngoại tuyến. Hãy cấu hình Gemini API Key trong mục Cài đặt để AI phân tích chuyên sâu mô tả và hình ảnh đề bài.",
         notice: activeApiKey
           ? "Đã tạo bộ câu hỏi mẫu để Giáo viên chỉnh sửa."
-          : "Chưa cấu hình GEMINI_API_KEY — Hệ thống đã tự động sinh bộ câu hỏi mẫu chuẩn JSON để bạn kiểm thử và chỉnh sửa ngay. Nhập Gemini API Key (hoặc thêm vào .env.local) để gọi trực tiếp mô hình Gemini 4 Hydrogen!",
+          : "Chưa cấu hình GEMINI_API_KEY — Hệ thống đã tự động sinh bộ câu hỏi mẫu chuẩn JSON để bạn kiểm thử và chỉnh sửa ngay. Vào mục Cài đặt để lưu Gemini API Key của bạn!",
         questions,
       });
     }
@@ -331,35 +408,67 @@ export async function POST(request: Request) {
     const difficultySpec = difficulties
       .map((d) => `${d} (${DIFFICULTY_LABELS[d]})`)
       .join(", ");
+    const levelGuidance = getPedagogicalLevelGuidance(gradeLevel);
 
-    const promptText = `Soạn chính xác ${totalRequested} câu hỏi tiếng Việt chuẩn cho:
-Môn: ${subject} | Khối: ${gradeLevel} | Chủ đề: ${topic} | Mức độ: ${difficultySpec}.
-Cơ cấu:
-- ${mcqCount} câu mcq (4 phương án A,B,C,D; correct_answer là A/B/C/D)
-- ${fillBlankCount} câu fill_blank (prompt có "___"; correct_answer ngắn gọn + acceptable_answers)
-- ${shortAnswerCount} câu short_answer (correct_answer chuẩn + grading_rubric chia điểm rõ)
-Tổng điểm các câu = 10. Lời giải ngắn gọn, chính xác.
-${extractedText ? `Tài liệu tham chiếu:\n${extractedText.slice(0, 15000)}` : ""}`;
+    let promptText = "";
+    if (generationMode === "image") {
+      promptText = `Bạn là chuyên gia sư phạm và khảo thí chương trình phổ thông Việt Nam.
+${levelGuidance}
+Thông tin ngữ cảnh: Môn ${subject} | Lớp ${gradeLevel}${rawTopic ? ` | Chủ đề: ${rawTopic}` : ""}.
+Giáo viên đã tải lên ${mediaParts.length} ảnh chụp đề bài tập / phiếu bài tập.
+
+NHIỆM VỤ BẮT BUỘC (${imageStrategy === "digitize_exact" ? "SỐ HÓA CHÍNH XÁC ĐỀ TRONG ẢNH" : "PHÂN TÍCH HÌNH ẢNH & SINH ĐỀ MỚI TƯƠNG TỰ"}):
+${
+  imageStrategy === "digitize_exact"
+    ? `- Đọc kỹ từng câu hỏi, công thức toán/khoa học và đáp án (nếu có) trong ảnh tải lên.
+- Trích xuất & số hóa chính xác tất cả câu hỏi có trong ảnh thành cấu trúc JSON chuẩn (giữ nguyên nội dung câu hỏi trong ảnh, phân loại đúng mcq / fill_blank / short_answer, viết đầy đủ đáp án chuẩn, giải thích chi tiết và thang điểm).`
+    : `- Bước 1: Phân tích sâu từng câu hỏi trong ảnh (dạng bài, kỹ năng kiểm tra, mức độ nhận thức, cách ra đề).
+- Bước 2: Sinh một bộ đề MỚI tương đương cấu trúc & dạng bài trong ảnh (thay đổi số liệu, tên nhân vật, ngữ cảnh mới để học sinh luyện tập thêm mà không học vẹt).
+- Nếu giáo viên yêu cầu cơ cấu số lượng (${totalRequested > 0 ? `${mcqCount} mcq, ${fillBlankCount} fill_blank, ${shortAnswerCount} short_answer` : "giữ nguyên số lượng câu như ảnh"}), hãy bám sát cơ cấu đó.`
+}
+- Tổng điểm toàn bộ các câu hỏi cộng lại bằng đúng 10 điểm.
+- Ghi rõ kết quả phân tích ảnh đề vào trường analysis_summary.
+${detailedPrompt ? `\nYêu cầu bổ sung của giáo viên:\n${detailedPrompt}` : ""}
+${extractedText ? `\nTài liệu bổ sung:\n${extractedText.slice(0, 12000)}` : ""}`;
+    } else {
+      promptText = `Bạn là chuyên gia sư phạm và biên soạn đề kiểm tra chương trình phổ thông Việt Nam.
+${levelGuidance}
+Hãy phân tích chuyên sâu yêu cầu dưới đây và biên soạn chính xác ${totalRequested} câu hỏi tiếng Việt chất lượng cao:
+- Môn học: ${subject} | Lớp: ${gradeLevel} | Chủ đề: ${topic}
+- Mức độ nhận thức: ${difficultySpec}
+- Cơ cấu bắt buộc:
+  + ${mcqCount} câu mcq (đủ 4 phương án A, B, C, D; correct_answer là A/B/C/D)
+  + ${fillBlankCount} câu fill_blank (prompt có "___"; correct_answer ngắn gọn + acceptable_answers)
+  + ${shortAnswerCount} câu short_answer (correct_answer chuẩn + grading_rubric chia điểm rõ từng bước)
+- Tổng điểm toàn bộ ${totalRequested} câu cộng lại bằng đúng 10 điểm.
+- Ghi rõ phân tích chuyên sâu của bạn (ma trận kiến thức, cách bám sát yêu cầu giáo viên) vào trường analysis_summary.
+${detailedPrompt ? `\nMÔ TẢ CHI TIẾT YÊU CẦU CỦA GIÁO VIÊN (phân tích kỹ và tuân thủ nghiêm ngặt):\n${detailedPrompt}` : ""}
+${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extractedText.slice(0, 15000)}` : ""}`;
+    }
 
     const inputParts: Array<Record<string, unknown>> = [
       { type: "text", text: promptText },
+      ...mediaParts,
     ];
-    if (inlinePart) {
-      inputParts.push(inlinePart);
-    }
 
     const aiResult = await runGeminiJsonInteraction<{
+      analysis_summary?: string;
       questions?: Array<Record<string, unknown>>;
     }>({
       apiKey: activeApiKey,
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
-      timeoutMs: inlinePart ? 40000 : 28000,
-      maxRetries: 2,
+      thinkingLevel: "low",
+      timeoutMs: 50000,
+      maxRetries: 1,
     });
 
     const parsed = aiResult.data;
     const items = Array.isArray(parsed?.questions) ? parsed.questions : [];
+    const analysisSummary =
+      typeof parsed?.analysis_summary === "string"
+        ? parsed.analysis_summary.trim()
+        : "";
 
     // Graceful fallback if Gemini times out or returns empty array so teacher workflow never blocks
     if (items.length === 0) {
@@ -368,17 +477,19 @@ ${extractedText ? `Tài liệu tham chiếu:\n${extractedText.slice(0, 15000)}` 
         gradeLevel,
         topic,
         difficulties,
-        mcqCount,
-        fillBlankCount,
-        shortAnswerCount,
-        lectureExcerpt: extractedText,
+        mcqCount: totalRequested > 0 ? mcqCount : 4,
+        fillBlankCount: totalRequested > 0 ? fillBlankCount : 1,
+        shortAnswerCount: totalRequested > 0 ? shortAnswerCount : 1,
+        lectureExcerpt: [detailedPrompt, extractedText]
+          .filter(Boolean)
+          .join("\n"),
       });
 
       return NextResponse.json({
         source: "smart_fallback",
         hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
         latencyMs: aiResult.latencyMs,
-        notice: `Gemini AI tạm thời phản hồi chậm hoặc gặp lỗi (${aiResult.error || "timeout"}). Hệ thống đã tự động sinh bộ câu hỏi mẫu để bạn chỉnh sửa ngay mà không bị gián đoạn.`,
+        notice: `Gemini AI chưa trả về bộ câu hỏi (${aiResult.error || "phản hồi rỗng"}). Hệ thống đã tự động sinh bộ câu hỏi mẫu để bạn chỉnh sửa ngay mà không bị gián đoạn.`,
         questions: fallbackQuestions,
       });
     }
@@ -436,6 +547,8 @@ ${extractedText ? `Tài liệu tham chiếu:\n${extractedText.slice(0, 15000)}` 
     return NextResponse.json({
       source: "gemini",
       hasEnvKey: Boolean(process.env.GEMINI_API_KEY),
+      latencyMs: aiResult.latencyMs,
+      analysisSummary,
       questions: formatted,
     });
   } catch (err) {

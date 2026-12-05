@@ -14,6 +14,7 @@ import {
   type ClassroomActionState,
 } from "@/app/actions/classroom";
 import { ClassQrModal } from "./ClassQrModal";
+import { GRADE_LEVEL_GROUPS } from "@/types/exam.types";
 
 const initialState: ClassroomActionState = {};
 
@@ -114,14 +115,15 @@ export function CreateClassForm() {
               defaultValue="12"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             >
-              <option value="6">Khối 6</option>
-              <option value="7">Khối 7</option>
-              <option value="8">Khối 8</option>
-              <option value="9">Khối 9</option>
-              <option value="10">Khối 10</option>
-              <option value="11">Khối 11</option>
-              <option value="12">Khối 12</option>
-              <option value="Đại học">Đại học / Khác</option>
+              {GRADE_LEVEL_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.grades.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
             </select>
           </div>
         </div>

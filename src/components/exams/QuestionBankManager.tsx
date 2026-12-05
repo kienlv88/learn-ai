@@ -24,6 +24,7 @@ import {
 import { AssignModal } from "./AssignModal";
 import {
   DIFFICULTY_LABELS,
+  GRADE_LEVEL_GROUPS,
   QUESTION_TYPE_LABELS,
   type QuestionDifficulty,
   type QuestionType,
@@ -564,13 +565,15 @@ export function QuestionBankManager({
                   }
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                 >
-                  {["6", "7", "8", "9", "10", "11", "12", "Đại học"].map(
-                    (g) => (
-                      <option key={g} value={g}>
-                        Khối {g}
-                      </option>
-                    )
-                  )}
+                  {GRADE_LEVEL_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.grades.map((g) => (
+                        <option key={g.value} value={g.value}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
               </div>
 
