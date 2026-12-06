@@ -125,6 +125,8 @@ export function ClassroomSimulationStage({
 
   const [rollCallActive, setRollCallActive] = useState(false);
   const [spotlight, setSpotlight] = useState<SpotlightState | null>(null);
+  const [selectedSeatStudent, setSelectedSeatStudent] =
+    useState<RosterStudent | null>(null);
   const [callModalStudent, setCallModalStudent] =
     useState<RosterStudent | null>(null);
   const [callQuestionInput, setCallQuestionInput] = useState(
@@ -810,212 +812,86 @@ export function ClassroomSimulationStage({
       ) : null}
 
       {/* =================================================================== */}
-      {/* FRONT OF CLASSROOM: TEACHER PODIUM & INTERACTIVE SMARTBOARD         */}
+      {/* FRONT OF CLASSROOM: EXPANDED INTERACTIVE SMARTBOARD + PODIUM BAR    */}
       {/* =================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Teacher Podium (4 cols) */}
-        <div className="lg:col-span-4 rounded-2xl bg-gradient-to-b from-slate-800/95 to-slate-900 border border-indigo-500/40 p-5 flex flex-col justify-between gap-4 shadow-lg">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[11px] font-bold uppercase tracking-wider">
-                Bục giảng Giáo viên
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                  onlineSet.has(teacherInfo.id)
-                    ? "text-emerald-400"
-                    : "text-slate-400"
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    onlineSet.has(teacherInfo.id)
-                      ? "bg-emerald-400 animate-pulse"
-                      : "bg-slate-500"
-                  }`}
-                />
-                {onlineSet.has(teacherInfo.id)
-                  ? "Cô đang đứng lớp"
-                  : "Chưa vào bục"}
-              </span>
-            </div>
-
-            {/* Teacher Avatar Desk Representation */}
-            <div className="rounded-2xl bg-slate-950/60 border border-slate-700/80 p-4 flex items-center gap-3.5">
-              <div className="relative">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-extrabold text-lg flex items-center justify-center shadow-md ring-2 ring-indigo-400/50">
-                  {getInitials(teacherInfo.full_name)}
-                </div>
-                <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[9px] font-extrabold">
-                  GV
+      <div className="space-y-4">
+        {/* Expanded Full-Width Interactive Smartboard */}
+        <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[5px] border-amber-800/80 shadow-2xl p-5 sm:p-6 flex flex-col justify-between min-h-[310px] relative overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+                <MonitorPlay className="w-4 h-4 text-emerald-400" />
+              </div>
+              <div>
+                <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-emerald-300 block">
+                  Bảng Lớp Thông Minh — {classNameTitle}
+                </span>
+                <span className="text-[11px] text-emerald-200/70">
+                  Giáo viên: {teacherInfo.full_name} • {onlineSet.size} thành viên đang trực tuyến
                 </span>
               </div>
-              <div className="min-w-0">
-                <p className="font-bold text-white text-sm sm:text-base truncate">
-                  {teacherInfo.full_name}
-                </p>
-                <p className="text-xs text-slate-400 truncate">
-                  {teacherInfo.email}
-                </p>
-                <div className="flex items-center gap-2 mt-1.5 text-[11px] text-indigo-300">
-                  <span>
-                    Điểm danh:{" "}
-                    <strong className="text-white">
-                      {presentCount}/{roster.length}
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Giơ tay:{" "}
-                    <strong className="text-amber-300">{raisedHandCount}</strong>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Role Action Toolbar */}
-          {isTeacher ? (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleStartRollCall}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  rollCallActive
-                    ? "bg-amber-400 text-slate-950"
-                    : "bg-indigo-600 hover:bg-indigo-500 text-white"
-                }`}
-              >
-                <BellRing className="w-3.5 h-3.5" />
-                {rollCallActive ? "Đang điểm danh..." : "Điểm danh lớp"}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleRandomCallStudent}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-                Gọi ngẫu nhiên
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftBoardNote(boardNote);
-                  setEditingBoardNote(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer"
-              >
-                <MessageSquareQuote className="w-3.5 h-3.5 text-indigo-400" />
-                Viết lên bảng
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShareModalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-emerald-400" />
-                Chiếu ảnh đề/giải
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => handleMarkAttendance(profile.id, "present")}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  myAttendance?.status === "present"
-                    ? "bg-emerald-600/30 border border-emerald-500/50 text-emerald-300"
-                    : "bg-emerald-600 hover:bg-emerald-500 text-white"
-                }`}
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                {myAttendance?.status === "present"
-                  ? "Đã điểm danh ✓"
-                  : "Báo Có mặt"}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleToggleHand}
-                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  raisedHands[profile.id]
-                    ? "bg-amber-400 text-slate-950"
-                    : "bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white"
-                }`}
-              >
-                <Hand className="w-3.5 h-3.5" />
-                {raisedHands[profile.id] ? "Hạ tay xuống" : "Giơ tay phát biểu"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShareModalOpen(true)}
-                className="col-span-2 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition cursor-pointer"
-              >
-                <Camera className="w-4 h-4" />
-                Chụp / Chia sẻ ảnh bài tập làm được lên lớp
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Interactive Smartboard / Chalkboard (8 cols) */}
-        <div className="lg:col-span-8 rounded-2xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-4 border-amber-800/70 shadow-xl p-5 flex flex-col justify-between min-h-[250px] relative overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-emerald-800/50 pb-3">
-            <div className="flex items-center gap-2">
-              <MonitorPlay className="w-4 h-4 text-emerald-400" />
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                Bảng Lớp Thông Minh — {classNameTitle}
-              </span>
             </div>
 
-            {pinnedWork ? (
-              <div className="flex items-center gap-2">
-                <a
-                  href={pinnedWork.imageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold"
+            <div className="flex flex-wrap items-center gap-2">
+              {isTeacher && !pinnedWork && !spotlight ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftBoardNote(boardNote);
+                    setEditingBoardNote(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-700/60 text-emerald-100 text-xs font-semibold cursor-pointer"
                 >
-                  <Maximize2 className="w-3 h-3" />
-                  Phóng to
-                </a>
-                {isTeacher ? (
-                  <button
-                    type="button"
-                    onClick={() => handlePinWorkToBoard(null)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white text-[11px] font-semibold cursor-pointer"
+                  <MessageSquareQuote className="w-3.5 h-3.5 text-emerald-300" />
+                  Viết lên bảng
+                </button>
+              ) : null}
+
+              {pinnedWork ? (
+                <>
+                  <a
+                    href={pinnedWork.imageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
                   >
-                    <X className="w-3 h-3" />
-                    Tắt chiếu bài
-                  </button>
-                ) : null}
-              </div>
-            ) : spotlight && isTeacher ? (
-              <button
-                type="button"
-                onClick={handleClearSpotlight}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-                Kết thúc lượt trả lời
-              </button>
-            ) : null}
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    Phóng to ảnh
+                  </a>
+                  {isTeacher ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePinWorkToBoard(null)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Tắt chiếu bài
+                    </button>
+                  ) : null}
+                </>
+              ) : spotlight && isTeacher ? (
+                <button
+                  type="button"
+                  onClick={handleClearSpotlight}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Kết thúc lượt trả lời
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {/* Board Mode A: Projecting a Student's Shared Exercise Photo */}
           {pinnedWork ? (
-            <div className="py-3 grid grid-cols-1 md:grid-cols-12 gap-4 items-center flex-1">
-              <div className="md:col-span-7 rounded-xl overflow-hidden bg-black/70 border border-emerald-700/50 flex items-center justify-center max-h-64">
+            <div className="py-4 grid grid-cols-1 md:grid-cols-12 gap-5 items-center flex-1">
+              <div className="md:col-span-7 rounded-2xl overflow-hidden bg-black/75 border border-emerald-700/50 flex items-center justify-center min-h-[220px] max-h-80">
                 {pinnedWork.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={pinnedWork.imageUrl}
                     alt={pinnedWork.caption}
-                    className="max-h-60 w-auto object-contain"
+                    className="max-h-76 w-auto object-contain"
                   />
                 ) : (
                   <span className="text-xs text-slate-400 py-12">
@@ -1026,10 +902,10 @@ export function ClassroomSimulationStage({
 
               <div className="md:col-span-5 space-y-3">
                 <div>
-                  <span className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[11px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[11px] font-bold">
                     Đang chiếu bài làm của {pinnedWork.author_name}
                   </span>
-                  <p className="text-sm font-semibold text-white mt-1.5">
+                  <p className="text-sm sm:text-base font-semibold text-white mt-1.5">
                     {pinnedWork.caption}
                   </p>
                 </div>
@@ -1052,7 +928,7 @@ export function ClassroomSimulationStage({
                       placeholder="Ghi nhận xét trực tiếp lên bài làm..."
                       className="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
                     />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -1085,7 +961,7 @@ export function ClassroomSimulationStage({
             </div>
           ) : spotlight ? (
             /* Board Mode B: Student Q&A Spotlight */
-            <div className="py-4 space-y-4 flex-1 flex flex-col justify-center">
+            <div className="py-5 space-y-4 flex-1 flex flex-col justify-center">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-2xl bg-amber-400 text-slate-950 font-extrabold text-base flex items-center justify-center shadow-md">
@@ -1095,7 +971,7 @@ export function ClassroomSimulationStage({
                     <span className="text-xs font-bold text-amber-300 uppercase tracking-wider">
                       🎤 Đang đứng phát biểu trả lời bài
                     </span>
-                    <h3 className="text-lg font-extrabold text-white">
+                    <h3 className="text-lg sm:text-xl font-extrabold text-white">
                       {spotlight.studentName}
                     </h3>
                   </div>
@@ -1110,7 +986,7 @@ export function ClassroomSimulationStage({
                       );
                       if (st) handleGiveStar(st);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
                   >
                     <Award className="w-4 h-4" />
                     Tuyên dương (+1 Sao)
@@ -1118,12 +994,12 @@ export function ClassroomSimulationStage({
                 ) : null}
               </div>
 
-              <div className="rounded-xl bg-slate-950/60 border border-emerald-700/50 p-3.5 text-xs sm:text-sm text-emerald-100">
-                <strong className="text-emerald-400">Câu hỏi của Cô: </strong>
+              <div className="rounded-xl bg-slate-950/60 border border-emerald-700/50 p-4 text-sm text-emerald-100">
+                <strong className="text-emerald-400">Câu hỏi của Giáo viên: </strong>
                 {spotlight.questionPrompt}
               </div>
 
-              <div className="rounded-xl bg-white/10 border border-white/15 p-3.5 text-xs sm:text-sm text-white">
+              <div className="rounded-xl bg-white/10 border border-white/15 p-4 text-sm text-white">
                 <strong className="text-amber-300">
                   Trả lời trên bảng của {spotlight.studentName}:{" "}
                 </strong>
@@ -1140,23 +1016,23 @@ export function ClassroomSimulationStage({
             /* Board Mode C1: Editing Chalkboard Note */
             <form onSubmit={handleSaveBoardNote} className="py-4 space-y-3">
               <textarea
-                rows={3}
+                rows={4}
                 value={draftBoardNote}
                 onChange={(e) => setDraftBoardNote(e.target.value)}
-                placeholder="Nhập nội dung bài giảng / câu hỏi thảo luận lên bảng cho cả lớp..."
-                className="w-full rounded-xl bg-slate-950/70 border border-emerald-500/60 p-3 text-sm text-white focus:outline-none"
+                placeholder="Nhập nội dung bài giảng / đề bài / câu hỏi thảo luận lên bảng cho cả lớp..."
+                className="w-full rounded-xl bg-slate-950/70 border border-emerald-500/60 p-3.5 text-sm sm:text-base text-white focus:outline-none"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingBoardNote(false)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-bold cursor-pointer"
                 >
                   Cập nhật lên Bảng lớp
                 </button>
@@ -1164,38 +1040,152 @@ export function ClassroomSimulationStage({
             </form>
           ) : (
             /* Board Mode C2: Default Chalkboard Display */
-            <div className="py-6 flex-1 flex flex-col justify-center">
-              <p className="text-base sm:text-xl font-semibold text-emerald-50 leading-relaxed whitespace-pre-line font-sans">
+            <div className="py-8 px-2 flex-1 flex flex-col justify-center items-center text-center">
+              <p className="text-lg sm:text-2xl font-semibold text-emerald-50 leading-relaxed whitespace-pre-line max-w-4xl">
                 {boardNote}
               </p>
             </div>
           )}
 
           {/* Chalk tray */}
-          <div className="pt-2 border-t border-emerald-900/60 flex items-center justify-between text-[11px] text-emerald-300/70">
+          <div className="pt-2.5 border-t border-emerald-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-300/80">
             <span>
-              Đang trực tuyến trong phòng: {onlineSet.size} thành viên
+              Điểm danh hôm nay: <strong className="text-white">{presentCount}/{roster.length}</strong> học sinh
             </span>
             <span>
-              Ảnh bài làm chia sẻ: {sharedWorks.length} bài
+              Giơ tay phát biểu: <strong className="text-amber-300">{raisedHandCount}</strong> • Ảnh bài làm chia sẻ: <strong className="text-white">{sharedWorks.length}</strong>
             </span>
           </div>
+        </div>
+
+        {/* Teacher Podium Strip & Class Quick Controls */}
+        <div className="rounded-2xl bg-slate-900/95 border border-indigo-500/35 px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-md">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="relative shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md ring-2 ring-indigo-400/50">
+                {getInitials(teacherInfo.full_name)}
+              </div>
+              <span className="absolute -bottom-1 -right-1 px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[9px] font-extrabold">
+                GV
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                  Bục giảng
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                    onlineSet.has(teacherInfo.id)
+                      ? "text-emerald-400"
+                      : "text-slate-400"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      onlineSet.has(teacherInfo.id)
+                        ? "bg-emerald-400 animate-pulse"
+                        : "bg-slate-500"
+                    }`}
+                  />
+                  {onlineSet.has(teacherInfo.id) ? "Đang đứng lớp" : "Chưa vào bục"}
+                </span>
+              </div>
+              <p className="font-bold text-white text-sm sm:text-base truncate">
+                {teacherInfo.full_name}
+              </p>
+            </div>
+          </div>
+
+          {isTeacher ? (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleStartRollCall}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  rollCallActive
+                    ? "bg-amber-400 text-slate-950"
+                    : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                }`}
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                {rollCallActive ? "Đang điểm danh..." : "Điểm danh lớp"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRandomCallStudent}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap transition cursor-pointer"
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+                Gọi ngẫu nhiên
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-emerald-400" />
+                Chiếu ảnh đề/giải
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleMarkAttendance(profile.id, "present")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  myAttendance?.status === "present"
+                    ? "bg-emerald-600/30 border border-emerald-500/50 text-emerald-300"
+                    : "bg-emerald-600 hover:bg-emerald-500 text-white"
+                }`}
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                {myAttendance?.status === "present"
+                  ? "Đã điểm danh ✓"
+                  : "Báo Có mặt"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleHand}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  raisedHands[profile.id]
+                    ? "bg-amber-400 text-slate-950"
+                    : "bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white"
+                }`}
+              >
+                <Hand className="w-3.5 h-3.5" />
+                {raisedHands[profile.id] ? "Hạ tay xuống" : "Giơ tay phát biểu"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap transition cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Chụp / Chia sẻ bài tập
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* =================================================================== */}
-      {/* CLASSROOM FLOOR: INTERACTIVE STUDENT DESKS                          */}
+      {/* CLASSROOM FLOOR: REALISTIC SEATING ROWS & INTERACTIVE DESK CLICK    */}
       {/* =================================================================== */}
-      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
+      <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-white">
-              Sơ đồ Bàn học Học sinh ({roster.length} bàn)
+              Sơ đồ Chỗ ngồi Lớp học ({roster.length} bàn học)
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 mt-0.5">
               {isTeacher
-                ? "Nhấn trực tiếp vào từng bàn để Điểm danh, Mời trả lời bài, Tặng sao hoặc Chiếu bài tập của học sinh lên Bảng lớp."
-                : "Theo dõi vị trí bàn học của bạn và các bạn cùng lớp theo thời gian thực."}
+                ? "Bấm trực tiếp vào chỗ ngồi của từng học sinh để mở bảng tương tác (Điểm danh, Mời trả lời, Tặng sao, Xem ảnh bài làm)."
+                : "Các bàn học hướng về phía Bảng lớp. Bấm vào chỗ ngồi của em để điểm danh, giơ tay hoặc gửi ảnh bài tập."}
             </p>
           </div>
 
@@ -1210,7 +1200,7 @@ export function ClassroomSimulationStage({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-slate-600" />
-              Chưa vào phòng
+              Chưa vào lớp
             </span>
           </div>
         </div>
@@ -1220,194 +1210,393 @@ export function ClassroomSimulationStage({
             Lớp học chưa có học sinh đã duyệt nào để xếp bàn học.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {roster.map((student, idx) => {
-              const isOnline = onlineSet.has(student.id);
-              const isMe = student.id === profile.id;
-              const handUp = Boolean(raisedHands[student.id]);
-              const isSpotlit = spotlight?.studentId === student.id;
-              const att = attendanceMap[student.id];
-              const latestWork = sharedWorks.find(
-                (w) => w.author_id === student.id
-              );
+          <div className="space-y-4">
+            {/* Group students into realistic classroom rows of 4 seats (2 left + aisle + 2 right) */}
+            {Array.from({ length: Math.ceil(roster.length / 4) }).map(
+              (_, rowIdx) => {
+                const rowStudents = roster.slice(rowIdx * 4, rowIdx * 4 + 4);
+                return (
+                  <div key={rowIdx} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500 px-1">
+                      <span>Dãy bàn {rowIdx + 1}</span>
+                      <span className="hidden lg:inline">Lối đi giữa lớp</span>
+                      <span className="hidden lg:inline">Dãy bàn {rowIdx + 1} (Phải)</span>
+                    </div>
 
-              return (
-                <div
-                  key={student.id}
-                  className={`relative rounded-2xl transition-all overflow-hidden border ${
-                    isSpotlit
-                      ? "bg-amber-950/40 border-amber-400 ring-2 ring-amber-400/30"
-                      : handUp
-                        ? "bg-indigo-950/50 border-amber-400/80"
-                        : isOnline
-                          ? "bg-slate-800/80 border-emerald-500/40"
-                          : "bg-slate-900/60 border-slate-800 opacity-85"
-                  }`}
-                >
-                  {/* Realistic Wooden Desk Top Strip */}
-                  <div className="h-2.5 bg-gradient-to-r from-amber-700/80 via-amber-600/80 to-amber-700/80 border-b border-amber-900/60" />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-9 gap-3 items-stretch">
+                      {rowStudents.map((student, seatOffset) => {
+                        const seatNumber = rowIdx * 4 + seatOffset + 1;
+                        const isOnline = onlineSet.has(student.id);
+                        const isMe = student.id === profile.id;
+                        const handUp = Boolean(raisedHands[student.id]);
+                        const isSpotlit = spotlight?.studentId === student.id;
+                        const att = attendanceMap[student.id];
+                        const studentWorks = sharedWorks.filter(
+                          (w) => w.author_id === student.id
+                        );
+                        const isSelected =
+                          selectedSeatStudent?.id === student.id;
 
-                  <div className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="relative shrink-0">
-                          <div
-                            className={`w-11 h-11 rounded-2xl font-bold text-sm flex items-center justify-center text-white shadow-xs ${
-                              isSpotlit
-                                ? "bg-amber-500 text-slate-950"
-                                : isOnline
-                                  ? "bg-emerald-600"
-                                  : "bg-slate-700"
+                        // Insert center aisle spacer between seat 2 and seat 3 on lg screens
+                        const seatCard = (
+                          <button
+                            key={student.id}
+                            type="button"
+                            onClick={() => setSelectedSeatStudent(student)}
+                            className={`lg:col-span-2 group relative text-left rounded-2xl transition-all overflow-hidden border cursor-pointer focus:outline-none ${
+                              isSelected
+                                ? "bg-indigo-950/80 border-indigo-400 ring-2 ring-indigo-400/50 -translate-y-0.5 shadow-lg"
+                                : isSpotlit
+                                  ? "bg-amber-950/40 border-amber-400 ring-2 ring-amber-400/35"
+                                  : handUp
+                                    ? "bg-indigo-950/50 border-amber-400/80 hover:border-amber-300"
+                                    : isOnline
+                                      ? "bg-slate-800/85 border-emerald-500/40 hover:border-emerald-400 hover:-translate-y-0.5"
+                                      : "bg-slate-900/65 border-slate-800 hover:border-slate-600 opacity-85"
                             }`}
                           >
-                            {getInitials(student.full_name)}
-                          </div>
-                          <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-slate-900 ${
-                              isOnline ? "bg-emerald-400" : "bg-slate-500"
-                            }`}
-                          />
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[10px] font-mono uppercase text-slate-400">
-                              Bàn {idx + 1}
-                            </span>
-                            {att && att.stars > 0 ? (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-bold">
-                                ⭐ {att.stars}
+                            {/* Realistic Wooden Desk Top Strip */}
+                            <div className="h-3 bg-gradient-to-r from-amber-800 via-amber-600 to-amber-800 border-b border-amber-950/70 flex items-center justify-between px-2.5">
+                              <span className="text-[9px] font-mono font-bold text-amber-100/90">
+                                Bàn {seatNumber}
                               </span>
-                            ) : null}
-                          </div>
+                              {studentWorks.length > 0 ? (
+                                <span className="text-[9px] font-bold text-amber-100 bg-black/25 px-1.5 rounded">
+                                  📷 {studentWorks.length}
+                                </span>
+                              ) : null}
+                            </div>
 
-                          <p className="font-bold text-sm text-white truncate">
-                            {student.full_name} {isMe ? "(Bạn)" : ""}
-                          </p>
-                        </div>
-                      </div>
+                            <div className="p-3.5 flex flex-col items-center text-center gap-2">
+                              {/* Student Avatar seated behind desk */}
+                              <div className="relative">
+                                <div
+                                  className={`w-12 h-12 rounded-2xl font-extrabold text-sm flex items-center justify-center text-white shadow-md transition group-hover:scale-105 ${
+                                    isSpotlit
+                                      ? "bg-amber-500 text-slate-950"
+                                      : isOnline
+                                        ? "bg-gradient-to-br from-emerald-500 to-teal-600"
+                                        : "bg-slate-700"
+                                  }`}
+                                >
+                                  {getInitials(student.full_name)}
+                                </div>
 
-                      {/* Hand / Spotlight Status Badge */}
-                      {isSpotlit ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold shrink-0 animate-pulse">
-                          🎤 Đang trả lời
-                        </span>
-                      ) : handUp ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400 text-amber-300 text-[10px] font-extrabold shrink-0 animate-bounce">
-                          ✋ Giơ tay
-                        </span>
-                      ) : null}
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 ${
+                                    isOnline ? "bg-emerald-400" : "bg-slate-500"
+                                  }`}
+                                />
+
+                                {isSpotlit ? (
+                                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shadow animate-pulse">
+                                    🎤
+                                  </span>
+                                ) : handUp ? (
+                                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shadow animate-bounce">
+                                    ✋
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <div className="w-full min-w-0">
+                                <p className="font-bold text-xs sm:text-sm text-white truncate">
+                                  {student.full_name}
+                                  {isMe ? " (Em)" : ""}
+                                </p>
+
+                                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 text-[10px]">
+                                  {att?.status === "present" ? (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
+                                      <CheckCircle2 className="w-2.5 h-2.5" />
+                                      Có mặt
+                                    </span>
+                                  ) : att?.status === "late" ? (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                                      <Clock className="w-2.5 h-2.5" />
+                                      Muộn
+                                    </span>
+                                  ) : att?.status === "absent" ? (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-semibold">
+                                      <XCircle className="w-2.5 h-2.5" />
+                                      Vắng
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-500">
+                                      Chưa điểm danh
+                                    </span>
+                                  )}
+
+                                  {att && att.stars > 0 ? (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">
+                                      ⭐ {att.stars}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              {/* Chair backrest hint at bottom */}
+                              <div className="w-16 h-1.5 rounded-full bg-slate-700/70 group-hover:bg-indigo-400/60 transition mt-0.5" />
+                            </div>
+                          </button>
+                        );
+
+                        if (seatOffset === 2) {
+                          return [
+                            <div
+                              key={`aisle-${rowIdx}`}
+                              className="hidden lg:flex lg:col-span-1 items-center justify-center"
+                            >
+                              <div className="h-full w-px border-l border-dashed border-slate-700/70" />
+                            </div>,
+                            seatCard,
+                          ];
+                        }
+
+                        return seatCard;
+                      })}
                     </div>
-
-                    {/* Attendance Status Pill + Shared Photo Indicator */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      {att?.status === "present" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-semibold">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Có mặt
-                        </span>
-                      ) : att?.status === "late" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-semibold">
-                          <Clock className="w-3 h-3" />
-                          Đi muộn
-                        </span>
-                      ) : att?.status === "absent" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-semibold">
-                          <XCircle className="w-3 h-3" />
-                          Vắng mặt
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">Chưa điểm danh</span>
-                      )}
-
-                      {latestWork ? (
-                        <button
-                          type="button"
-                          onClick={() => handlePinWorkToBoard(latestWork.id)}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 font-semibold transition cursor-pointer"
-                        >
-                          <MonitorPlay className="w-3 h-3" />
-                          Xem ảnh bài làm
-                        </button>
-                      ) : null}
-                    </div>
-
-                    {/* Teacher Per-Student Desk Controls */}
-                    {isTeacher ? (
-                      <div className="pt-2.5 border-t border-slate-700/70 space-y-2">
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleMarkAttendance(student.id, "present")
-                            }
-                            className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                              att?.status === "present"
-                                ? "bg-emerald-600 text-white"
-                                : "bg-slate-700/70 hover:bg-emerald-600/40 text-slate-300"
-                            }`}
-                          >
-                            <Check className="w-3 h-3 inline mr-0.5" />
-                            Có mặt
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleMarkAttendance(student.id, "late")
-                            }
-                            className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                              att?.status === "late"
-                                ? "bg-amber-500 text-slate-950"
-                                : "bg-slate-700/70 hover:bg-amber-500/40 text-slate-300"
-                            }`}
-                          >
-                            Muộn
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleMarkAttendance(student.id, "absent")
-                            }
-                            className={`flex-1 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                              att?.status === "absent"
-                                ? "bg-rose-600 text-white"
-                                : "bg-slate-700/70 hover:bg-rose-600/40 text-slate-300"
-                            }`}
-                          >
-                            Vắng
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setCallModalStudent(student)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition cursor-pointer"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                            Mời trả lời bài
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleGiveStar(student)}
-                            title="Tuyên dương +1 Sao"
-                            className="py-1.5 px-2.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 text-amber-300 text-[11px] font-bold transition cursor-pointer"
-                          >
-                            +1 ⭐
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
                   </div>
-                </div>
-              );
-            })}
+                );
+              }
+            )}
           </div>
         )}
       </div>
+
+      {/* =================================================================== */}
+      {/* CLICKED SEAT INTERACTION MODAL (Tương tác khi click vào chỗ ngồi)   */}
+      {/* =================================================================== */}
+      {selectedSeatStudent ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4"
+          onClick={() => setSelectedSeatStudent(null)}
+        >
+          {(() => {
+            const seatIdx = roster.findIndex(
+              (r) => r.id === selectedSeatStudent.id
+            );
+            const att = attendanceMap[selectedSeatStudent.id];
+            const isOnline = onlineSet.has(selectedSeatStudent.id);
+            const handUp = Boolean(raisedHands[selectedSeatStudent.id]);
+            const isMe = selectedSeatStudent.id === profile.id;
+            const studentWorks = sharedWorks.filter(
+              (w) => w.author_id === selectedSeatStudent.id
+            );
+
+            return (
+              <div
+                className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-emerald-500 text-white font-extrabold text-base flex items-center justify-center shrink-0">
+                      {getInitials(selectedSeatStudent.full_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                          Bàn {seatIdx + 1}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            isOnline ? "text-emerald-400" : "text-slate-400"
+                          }`}
+                        >
+                          {isOnline ? "● Đang ngồi học" : "○ Chưa vào lớp"}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-bold text-white truncate mt-0.5">
+                        {selectedSeatStudent.full_name}
+                      </h3>
+                      <p className="text-xs text-slate-400 truncate">
+                        {selectedSeatStudent.email} • ⭐ {att?.stars ?? 0} sao
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSeatStudent(null)}
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {isTeacher ? (
+                  <div className="space-y-4">
+                    {/* 1. Điểm danh tại chỗ */}
+                    <div>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                        Điểm danh chỗ ngồi
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMarkAttendance(
+                              selectedSeatStudent.id,
+                              "present"
+                            )
+                          }
+                          className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            att?.status === "present"
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-800 hover:bg-emerald-600/30 text-slate-200 border border-slate-700"
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5 inline mr-1" />
+                          Có mặt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMarkAttendance(selectedSeatStudent.id, "late")
+                          }
+                          className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            att?.status === "late"
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-slate-800 hover:bg-amber-500/30 text-slate-200 border border-slate-700"
+                          }`}
+                        >
+                          Đi muộn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleMarkAttendance(
+                              selectedSeatStudent.id,
+                              "absent"
+                            )
+                          }
+                          className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                            att?.status === "absent"
+                              ? "bg-rose-600 text-white"
+                              : "bg-slate-800 hover:bg-rose-600/30 text-slate-200 border border-slate-700"
+                          }`}
+                        >
+                          Vắng mặt
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 2. Gọi phát biểu & Tặng sao */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const st = selectedSeatStudent;
+                          setSelectedSeatStudent(null);
+                          setCallModalStudent(st);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                        Mời trả lời bài
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleGiveStar(selectedSeatStudent)}
+                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                      >
+                        <Star className="w-4 h-4 fill-slate-950" />
+                        Tặng +1 Sao
+                      </button>
+                    </div>
+
+                    {/* 3. Bài tập đã chụp của học sinh này */}
+                    <div className="pt-3 border-t border-slate-800 space-y-2">
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Ảnh bài tập đã gửi ({studentWorks.length})
+                      </span>
+                      {studentWorks.length === 0 ? (
+                        <p className="text-xs text-slate-500">
+                          Học sinh này chưa chụp/chia sẻ ảnh bài tập nào trong
+                          buổi học.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 max-h-40 overflow-y-auto">
+                          {studentWorks.map((w) => (
+                            <div
+                              key={w.id}
+                              className="flex items-center justify-between gap-2 rounded-xl bg-slate-800/80 border border-slate-700 p-2.5"
+                            >
+                              <span className="text-xs text-slate-200 truncate">
+                                {w.caption}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handlePinWorkToBoard(w.id);
+                                  setSelectedSeatStudent(null);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                              >
+                                <MonitorPlay className="w-3 h-3" />
+                                Chiếu lên bảng
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {isMe ? (
+                      <div className="grid grid-cols-1 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleMarkAttendance(profile.id, "present");
+                            setSelectedSeatStudent(null);
+                          }}
+                          className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <UserCheck className="w-4 h-4" />
+                          Xác nhận Có mặt tại bàn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleToggleHand();
+                            setSelectedSeatStudent(null);
+                          }}
+                          className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
+                        >
+                          <Hand className="w-4 h-4" />
+                          {handUp ? "Hạ tay xuống" : "Giơ tay phát biểu"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSeatStudent(null);
+                            setShareModalOpen(true);
+                          }}
+                          className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <Camera className="w-4 h-4" />
+                          Chụp & Chia sẻ ảnh bài tập lên bảng
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        Bạn cùng lớp đang ngồi tại <strong>Bàn {seatIdx + 1}</strong>.
+                        {studentWorks.length > 0
+                          ? ` Đã chia sẻ ${studentWorks.length} ảnh bài tập.`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+      ) : null}
 
       {/* =================================================================== */}
       {/* SHARED STUDENT EXERCISE PHOTOS GALLERY                              */}
