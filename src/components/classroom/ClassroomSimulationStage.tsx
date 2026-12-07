@@ -90,6 +90,7 @@ export function ClassroomSimulationStage({
   profile,
   roster,
   webrtcOnlineUserIds,
+  webrtcMicOnUserIds = [],
   initialAttendance,
   initialSharedWorks,
   micOn,
@@ -102,6 +103,7 @@ export function ClassroomSimulationStage({
   profile: UserProfile;
   roster: RosterStudent[];
   webrtcOnlineUserIds: string[];
+  webrtcMicOnUserIds?: string[];
   initialAttendance: AttendanceRecord[];
   initialSharedWorks: SharedWorkItem[];
   micOn: boolean;
@@ -1670,6 +1672,13 @@ export function ClassroomSimulationStage({
                                   {att && att.stars > 0 ? (
                                     <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">
                                       ⭐ {att.stars}
+                                    </span>
+                                  ) : null}
+
+                                  {(isMe ? micOn : webrtcMicOnUserIds.includes(student.id)) ? (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 font-bold">
+                                      <Mic className="w-2.5 h-2.5" />
+                                      Mic bật
                                     </span>
                                   ) : null}
                                 </div>

@@ -305,6 +305,9 @@ function RemoteAudioSink({ stream }: { stream: MediaStream | null }) {
     }
     if (!stream) return;
 
+    el.muted = false;
+    el.volume = 1;
+
     const tryPlay = () => {
       el.play().catch(() => {});
     };
@@ -362,7 +365,7 @@ export function VirtualClassroom({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(isTeacher);
   const [micPermittedByTeacher, setMicPermittedByTeacher] = useState(isTeacher);
-  const [camOn, setCamOn] = useState(true);
+  const [camOn, setCamOn] = useState(isTeacher);
   const [screenSharing, setScreenSharing] = useState(false);
   const [usingSyntheticVideo, setUsingSyntheticVideo] = useState(false);
   const usingSyntheticAudioRef = useRef(false);
@@ -568,35 +571,47 @@ export function VirtualClassroom({
     async function initRoom() {
       let videoTrack: MediaStreamTrack | null = null;
       let audioTrack: MediaStreamTrack | null = null;
-      let initialCamOn = true;
+      let initialCamOn = isTeacher;
       let initialMicOn = isTeacher;
       let syntheticVideo = false;
       let syntheticAudio = false;
 
-      // Step 1: Try camera + voice-optimized mic
-      try {
-        const media = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: VOICE_AUDIO_CONSTRAINTS,
-        });
-        videoTrack = media.getVideoTracks()[0] ?? null;
-        audioTrack = media.getAudioTracks()[0] ?? null;
-        cameraTrackRef.current = videoTrack;
-      } catch {
-        // Step 2: Camera busy or absent -> try voice-optimized audio-only
+      if (isTeacher) {
+        // Teacher: Try camera + voice-optimized mic
+        try {
+          const media = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: VOICE_AUDIO_CONSTRAINTS,
+          });
+          videoTrack = media.getVideoTracks()[0] ?? null;
+          audioTrack = media.getAudioTracks()[0] ?? null;
+          cameraTrackRef.current = videoTrack;
+        } catch {
+          try {
+            const audioOnly = await navigator.mediaDevices.getUserMedia({
+              video: false,
+              audio: VOICE_AUDIO_CONSTRAINTS,
+            });
+            audioTrack = audioOnly.getAudioTracks()[0] ?? null;
+            setMediaNotice(
+              "Camera đang được dùng bởi ứng dụng khác hoặc chưa sẵn sàng — đã vào phòng ở chế độ Âm thanh + Chia sẻ màn hình."
+            );
+          } catch {
+            setMediaNotice(
+              "Không tìm thấy Camera/Mic khả dụng — đã vào phòng ở chế độ Xem, Chat & Chia sẻ màn hình."
+            );
+          }
+        }
+      } else {
+        // Student: Audio-only (no camera requested or shared)
         try {
           const audioOnly = await navigator.mediaDevices.getUserMedia({
             video: false,
             audio: VOICE_AUDIO_CONSTRAINTS,
           });
           audioTrack = audioOnly.getAudioTracks()[0] ?? null;
-          setMediaNotice(
-            "Camera đang được dùng bởi ứng dụng khác hoặc chưa sẵn sàng — đã vào phòng ở chế độ Âm thanh + Chia sẻ màn hình."
-          );
         } catch {
-          setMediaNotice(
-            "Không tìm thấy Camera/Mic khả dụng — đã vào phòng ở chế độ Xem, Chat & Chia sẻ màn hình."
-          );
+          // Student can still listen, view board, and chat without mic permission
         }
       }
 
@@ -844,7 +859,8 @@ export function VirtualClassroom({
         },
         configOverwrite: {
           prejoinPageEnabled: false,
-          startWithAudioMuted: false,
+          startWithAudioMuted: !isTeacher,
+          startWithVideoMuted: !isTeacher,
           disableDeepLinking: true,
         },
       });
@@ -976,8 +992,9 @@ export function VirtualClassroom({
     });
   }
 
-  // Toggle Camera
+  // Toggle Camera (Teacher only)
   async function handleToggleCam() {
+    if (!isTeacher) return;
     const stream = localStreamRef.current;
     if (!stream) return;
 
@@ -1456,6 +1473,9 @@ export function VirtualClassroom({
                 profile={profile}
                 roster={roster}
                 webrtcOnlineUserIds={peerList.map((p) => p.userId)}
+                webrtcMicOnUserIds={peerList
+                  .filter((p) => p.micOn)
+                  .map((p) => p.userId)}
                 initialAttendance={initialAttendance}
                 initialSharedWorks={initialSharedWorks}
                 micOn={micOn}
@@ -1629,24 +1649,26 @@ export function VirtualClassroom({
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleToggleCam}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                camOn
-                  ? "bg-slate-800 hover:bg-slate-700 text-white"
-                  : "bg-red-600 hover:bg-red-700 text-white"
-              }`}
-            >
-              {camOn ? (
-                <Video className="w-4 h-4" />
-              ) : (
-                <VideoOff className="w-4 h-4" />
-              )}
-              <span className="hidden sm:inline">
-                {camOn ? "Tắt Camera" : "Bật Camera"}
-              </span>
-            </button>
+            {isTeacher ? (
+              <button
+                type="button"
+                onClick={handleToggleCam}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  camOn
+                    ? "bg-slate-800 hover:bg-slate-700 text-white"
+                    : "bg-red-600 hover:bg-red-700 text-white"
+                }`}
+              >
+                {camOn ? (
+                  <Video className="w-4 h-4" />
+                ) : (
+                  <VideoOff className="w-4 h-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {camOn ? "Tắt Camera" : "Bật Camera"}
+                </span>
+              </button>
+            ) : null}
 
             <button
               type="button"
