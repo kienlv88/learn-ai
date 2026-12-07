@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Database } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { resolveGeminiApiKeyForTeacher } from "@/lib/ai/teacher-key";
 import { AiQuestionStudio } from "@/components/exams/AiQuestionStudio";
 
 export default async function TeacherAiQuestionsPage({
@@ -13,13 +14,16 @@ export default async function TeacherAiQuestionsPage({
   const params = await searchParams;
   const supabase = await createClient();
 
-  const { data: classes } = await supabase
-    .from("classes")
-    .select("id, name, subject, grade_level, class_code")
-    .eq("teacher_id", teacher.id)
-    .order("created_at", { ascending: false });
+  const [{ data: classes }, activeKey] = await Promise.all([
+    supabase
+      .from("classes")
+      .select("id, name, subject, grade_level, class_code")
+      .eq("teacher_id", teacher.id)
+      .order("created_at", { ascending: false }),
+    resolveGeminiApiKeyForTeacher(teacher.id),
+  ]);
 
-  const hasServerGeminiKey = Boolean(process.env.GEMINI_API_KEY);
+  const hasServerGeminiKey = Boolean(activeKey);
 
   return (
     <div className="space-y-6">

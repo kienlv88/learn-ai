@@ -5,6 +5,8 @@ import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { runGeminiJsonInteraction } from "@/lib/ai/gemini-client";
+import { resolveGeminiApiKeyForTeacher } from "@/lib/ai/teacher-key";
 import type { Database } from "@/types/database.types";
 
 export type AdminTeacherActionState = {
@@ -20,6 +22,13 @@ export type AdminTeacherActionState = {
 export type AdminPasswordActionState = {
   error?: string;
   success?: string;
+};
+
+export type AdminApiActionState = {
+  error?: string;
+  success?: string;
+  hasKey?: boolean;
+  maskedKey?: string;
 };
 
 export async function adminProvisionTeacherAction(
@@ -176,4 +185,101 @@ export async function adminChangeOwnPasswordAction(
   }
 
   return { success: "Đã đổi mật khẩu Quản trị viên thành công!" };
+}
+
+export async function adminSaveCenterGeminiKeyAction(
+  _prevState: AdminApiActionState,
+  formData: FormData
+): Promise<AdminApiActionState> {
+  await requireRole("admin");
+
+  const intent = String(formData.get("intent") ?? "save");
+  const rawKey =
+    intent === "clear" ? "" : String(formData.get("gemini_api_key") ?? "").trim();
+
+  if (intent === "save" && rawKey.length < 10) {
+    return {
+      error:
+        "API Key không hợp lệ (quá ngắn). Vui lòng dán chính xác Gemini API Key từ Google AI Studio.",
+    };
+  }
+
+  const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
+  if (!engineSecret) {
+    return { error: "Thiếu biến môi trường GRADING_ENGINE_SECRET trên máy chủ." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_save_center_gemini_key", {
+    p_engine_secret: engineSecret,
+    p_api_key: rawKey,
+  });
+
+  if (error) {
+    return { error: `Không thể lưu API Key trung tâm: ${error.message}` };
+  }
+
+  const parsed = (data ?? {}) as { has_key?: boolean; masked_key?: string };
+
+  revalidatePath("/admin");
+  revalidatePath("/teacher/questions/ai");
+  revalidatePath("/teacher/settings");
+
+  if (intent === "clear") {
+    return {
+      success: "Đã xóa Gemini API Key chung của trung tâm.",
+      hasKey: false,
+      maskedKey: "",
+    };
+  }
+
+  return {
+    success:
+      "Đã lưu Gemini API Key chung cho toàn trung tâm! Tất cả Giáo viên có thể sử dụng AI Sinh đề, Chấm bài và Phân tích ngay mà không cần tự cấu hình.",
+    hasKey: Boolean(parsed.has_key),
+    maskedKey: parsed.masked_key ?? "",
+  };
+}
+
+export async function adminTestCenterGeminiKeyAction(
+  candidateKey?: string
+): Promise<{ ok: boolean; message: string }> {
+  const admin = await requireRole("admin");
+  const activeKey = await resolveGeminiApiKeyForTeacher(
+    admin.id,
+    candidateKey?.trim() || undefined
+  );
+
+  if (!activeKey) {
+    return {
+      ok: false,
+      message:
+        "Chưa có Gemini API Key nào được cấu hình. Hãy dán API Key và thử lại.",
+    };
+  }
+
+  const res = await runGeminiJsonInteraction<{ ok?: boolean }>({
+    apiKey: activeKey,
+    input: 'Trả về JSON {"ok": true}',
+    schema: {
+      type: "object",
+      properties: { ok: { type: "boolean" } },
+      required: ["ok"],
+    },
+    thinkingLevel: "low",
+    timeoutMs: 15000,
+    maxRetries: 0,
+  });
+
+  if (res.data?.ok) {
+    return {
+      ok: true,
+      message: `Kết nối Gemini AI thành công! Độ trễ phản hồi: ${res.latencyMs}ms. Toàn bộ giáo viên trung tâm đã sẵn sàng dùng AI.`,
+    };
+  }
+
+  return {
+    ok: false,
+    message: `Kết nối Gemini thất bại: ${res.error || "API Key không hợp lệ hoặc hết hạn mức."}`,
+  };
 }

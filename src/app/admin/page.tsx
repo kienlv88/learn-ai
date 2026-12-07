@@ -22,10 +22,20 @@ export default async function AdminDashboardPage() {
     assignment_count: 0,
   };
 
+  let initialHasCenterKey = false;
+  let initialMaskedCenterKey = "";
+
   if (engineSecret) {
-    const { data } = await supabase.rpc("admin_get_center_overview", {
-      p_engine_secret: engineSecret,
-    });
+    const [overviewRes, keyStatusRes] = await Promise.all([
+      supabase.rpc("admin_get_center_overview", {
+        p_engine_secret: engineSecret,
+      }),
+      supabase.rpc("admin_get_center_gemini_key_status", {
+        p_engine_secret: engineSecret,
+      }),
+    ]);
+
+    const data = overviewRes.data;
     if (data && typeof data === "object" && !Array.isArray(data)) {
       const obj = data as Record<string, unknown>;
       if (Array.isArray(obj.teachers)) {
@@ -38,6 +48,13 @@ export default async function AdminDashboardPage() {
         summary = obj.summary as AdminSummary;
       }
     }
+
+    const keyObj = (keyStatusRes.data ?? {}) as {
+      has_key?: boolean;
+      masked_key?: string;
+    };
+    initialHasCenterKey = Boolean(keyObj.has_key);
+    initialMaskedCenterKey = keyObj.masked_key ?? "";
   }
 
   return (
@@ -51,8 +68,8 @@ export default async function AdminDashboardPage() {
           Điều hành Trung tâm & Tài khoản Giáo viên
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Cấp mới, đặt lại mật khẩu hoặc xóa tài khoản Giáo viên trực tiếp trên
-          web; theo dõi tổng quan lớp học và quy mô học viên toàn trung tâm.
+          Cấp mới, đặt lại mật khẩu hoặc xóa tài khoản Giáo viên và cấu hình
+          Gemini API Key dùng chung cho toàn trung tâm.
         </p>
       </div>
 
@@ -60,6 +77,9 @@ export default async function AdminDashboardPage() {
         teachers={teachers}
         classes={classes}
         summary={summary}
+        initialHasCenterKey={initialHasCenterKey}
+        initialMaskedCenterKey={initialMaskedCenterKey}
+        hasServerEnvKey={Boolean(process.env.GEMINI_API_KEY)}
       />
     </div>
   );

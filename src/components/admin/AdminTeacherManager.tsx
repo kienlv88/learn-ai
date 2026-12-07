@@ -10,11 +10,14 @@ import {
   CheckCircle2,
   ClipboardList,
   Copy,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   Loader2,
   Lock,
   RefreshCw,
+  Save,
   Search,
   ShieldCheck,
   Sparkles,
@@ -22,12 +25,16 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 import {
   adminChangeOwnPasswordAction,
   adminDeleteTeacherAccountAction,
   adminProvisionTeacherAction,
   adminResetTeacherPasswordAction,
+  adminSaveCenterGeminiKeyAction,
+  adminTestCenterGeminiKeyAction,
+  type AdminApiActionState,
   type AdminPasswordActionState,
   type AdminTeacherActionState,
 } from "@/app/actions/admin";
@@ -70,20 +77,61 @@ export function AdminTeacherManager({
   teachers,
   classes,
   summary,
+  initialHasCenterKey,
+  initialMaskedCenterKey,
+  hasServerEnvKey,
 }: {
   teachers: AdminTeacherItem[];
   classes: AdminClassItem[];
   summary: AdminSummary;
+  initialHasCenterKey: boolean;
+  initialMaskedCenterKey: string;
+  hasServerEnvKey: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<"teachers" | "classes" | "security">(
-    "teachers"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "teachers" | "classes" | "api" | "security"
+  >("teachers");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+
+  // Center-wide Gemini API Key config (managed by Admin)
+  const [apiState, apiAction, apiPending] = useActionState<
+    AdminApiActionState,
+    FormData
+  >(adminSaveCenterGeminiKeyAction, {
+    hasKey: initialHasCenterKey,
+    maskedKey: initialMaskedCenterKey,
+  });
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [testingApi, setTestingApi] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  const effectiveHasKey = apiState.hasKey ?? initialHasCenterKey;
+  const effectiveMaskedKey = apiState.maskedKey ?? initialMaskedCenterKey;
+
+  async function handleTestApiKey() {
+    setTestingApi(true);
+    setTestResult(null);
+    try {
+      const res = await adminTestCenterGeminiKeyAction(apiKeyInput);
+      setTestResult(res);
+    } catch {
+      setTestResult({
+        ok: false,
+        message: "Không thể kết nối máy chủ để kiểm tra API Key.",
+      });
+    } finally {
+      setTestingApi(false);
+    }
+  }
 
   // Provision teacher modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -135,7 +183,7 @@ export function AdminTeacherManager({
     if (!addState.provisioned) return;
     const p = addState.provisioned;
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const msg = `Chào Thầy/Cô ${p.fullName},\nTrung tâm gửi thông tin tài khoản Giáo viên trên nền tảng Learn AI:\n• Link đăng nhập: ${origin}/login\n• Email: ${p.email}\n• Mật khẩu: ${p.password}\n\nThầy/Cô đăng nhập để tạo lớp, cấp tài khoản học sinh và vào mục Cài đặt cấu hình Gemini API Key riêng nhé!`;
+    const msg = `Chào Thầy/Cô ${p.fullName},\nTrung tâm gửi thông tin tài khoản Giáo viên trên nền tảng Learn AI:\n• Link đăng nhập: ${origin}/login\n• Email: ${p.email}\n• Mật khẩu: ${p.password}\n\nThầy/Cô đăng nhập là có thể tạo lớp, cấp tài khoản học sinh và dùng toàn bộ tính năng AI ngay (API đã được trung tâm cấu hình sẵn)!`;
     try {
       await navigator.clipboard.writeText(msg);
       setCopiedNew(true);
@@ -308,6 +356,19 @@ export function AdminTeacherManager({
 
           <button
             type="button"
+            onClick={() => setActiveTab("api")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              activeTab === "api"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Cấu hình API (AI)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab("security")}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               activeTab === "security"
@@ -321,7 +382,7 @@ export function AdminTeacherManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {activeTab !== "security" ? (
+          {activeTab === "teachers" || activeTab === "classes" ? (
             <div className="relative min-w-[220px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -476,8 +537,173 @@ export function AdminTeacherManager({
             </div>
           )}
         </div>
+      ) : activeTab === "api" ? (
+        /* TAB 3: Center-wide Gemini API Key Configuration */
+        <div className="bg-white rounded-2xl border border-emerald-200/80 p-6 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Cấu hình Gemini API Key chung cho toàn Trung tâm
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  Chỉ cần Admin cấu hình tại đây một lần duy nhất —{" "}
+                  <strong>toàn bộ Giáo viên</strong> sẽ tự động dùng chung cho AI
+                  Sinh đề, AI Chấm bài viết tay & Phân tích học sinh mà{" "}
+                  <strong>không cần tự nhập API Key</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              {effectiveHasKey ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold whitespace-nowrap">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  Đang dùng Key Trung tâm ({effectiveMaskedKey})
+                </span>
+              ) : hasServerEnvKey ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold whitespace-nowrap">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  Đang dùng Key mặc định máy chủ
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold whitespace-nowrap">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  Chưa cấu hình API Key
+                </span>
+              )}
+            </div>
+          </div>
+
+          {apiState.error ? (
+            <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{apiState.error}</span>
+            </div>
+          ) : null}
+
+          {apiState.success ? (
+            <div className="flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              <span>{apiState.success}</span>
+            </div>
+          ) : null}
+
+          {testResult ? (
+            <div
+              className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+                testResult.ok
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-red-50 border-red-200 text-red-700"
+              }`}
+            >
+              {testResult.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              )}
+              <span>{testResult.message}</span>
+            </div>
+          ) : null}
+
+          <form action={apiAction} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-gemini-api-key"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Google Gemini API Key (lấy tại aistudio.google.com/apikey)
+              </label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-gemini-api-key"
+                  name="gemini_api_key"
+                  type={showApiKey ? "text" : "password"}
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder={
+                    effectiveHasKey
+                      ? "Nhập API Key mới nếu bạn muốn thay thế key hiện tại..."
+                      : "Dán Gemini API Key (bắt đầu bằng AIza...)"
+                  }
+                  className="w-full rounded-xl border border-slate-300 pl-10 pr-10 py-2.5 text-sm font-mono text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowApiKey((v) => !v)}
+                  aria-label={showApiKey ? "Ẩn API Key" : "Hiện API Key"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  {showApiKey ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="submit"
+                name="intent"
+                value="save"
+                disabled={apiPending || !apiKeyInput.trim()}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold whitespace-nowrap shadow-xs transition cursor-pointer"
+              >
+                {apiPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span>Lưu API Key Trung tâm</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={testingApi}
+                onClick={handleTestApiKey}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer"
+              >
+                {testingApi ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>Đang kiểm tra kết nối...</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 shrink-0" />
+                    <span>Kiểm tra kết nối AI</span>
+                  </>
+                )}
+              </button>
+
+              {effectiveHasKey ? (
+                <button
+                  type="submit"
+                  name="intent"
+                  value="clear"
+                  disabled={apiPending}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-slate-600 text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>Xóa Key Trung tâm</span>
+                </button>
+              ) : null}
+            </div>
+          </form>
+        </div>
       ) : (
-        /* TAB 3: Change Own Admin Password */
+        /* TAB 4: Change Own Admin Password */
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs max-w-lg space-y-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">

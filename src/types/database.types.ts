@@ -729,6 +729,19 @@ export type Database = {
         };
         Returns: boolean;
       };
+      admin_save_center_gemini_key: {
+        Args: {
+          p_engine_secret: string;
+          p_api_key: string;
+        };
+        Returns: Json;
+      };
+      admin_get_center_gemini_key_status: {
+        Args: {
+          p_engine_secret: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;

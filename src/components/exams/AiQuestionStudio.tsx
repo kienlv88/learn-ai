@@ -12,7 +12,6 @@ import {
   FileText,
   FileUp,
   ImagePlus,
-  KeyRound,
   Loader2,
   Plus,
   Send,
@@ -110,8 +109,6 @@ export function AiQuestionStudio({
   const [lectureFile, setLectureFile] = useState<File | null>(null);
   const [examImages, setExamImages] = useState<ExamImagePreview[]>([]);
   const [processingImages, setProcessingImages] = useState(false);
-  const [customApiKey, setCustomApiKey] = useState("");
-  const [showKeyInput, setShowKeyInput] = useState(!hasServerGeminiKey);
 
   // Generated Editable Questions State
   const [questions, setQuestions] = useState<StandardQuestion[]>([]);
@@ -227,9 +224,6 @@ export function AiQuestionStudio({
       fd.set("fill_blank_count", String(fillBlankCount));
       fd.set("short_answer_count", String(shortAnswerCount));
       fd.set("lecture_text", lectureText);
-      if (customApiKey.trim()) {
-        fd.set("api_key", customApiKey.trim());
-      }
       if (lectureFile) {
         fd.set("lecture_file", lectureFile);
       }
@@ -361,37 +355,19 @@ export function AiQuestionStudio({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowKeyInput((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 self-start cursor-pointer"
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold self-start whitespace-nowrap ${
+              hasServerGeminiKey
+                ? "bg-emerald-50 border border-emerald-200 text-emerald-700"
+                : "bg-amber-50 border border-amber-200 text-amber-800"
+            }`}
           >
-            <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             {hasServerGeminiKey
-              ? "Đã có GEMINI_API_KEY (.env.local)"
-              : "Cấu hình Gemini API Key"}
-          </button>
+              ? "AI Trung tâm đã sẵn sàng"
+              : "Chờ Admin cấu hình API Key"}
+          </span>
         </div>
-
-        {showKeyInput ? (
-          <div className="rounded-xl bg-indigo-50/60 border border-indigo-100 p-4 space-y-2">
-            <label className="block text-xs font-semibold text-indigo-950">
-              Google Gemini API Key (tuỳ chọn nếu chưa đặt trong `.env.local`)
-            </label>
-            <input
-              type="password"
-              value={customApiKey}
-              onChange={(e) => setCustomApiKey(e.target.value)}
-              placeholder="AIzaSy... (Lấy miễn phí tại aistudio.google.com/apikey)"
-              className="w-full rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-            />
-            <p className="text-[11px] text-indigo-700">
-              Nếu để trống khi chưa có `GEMINI_API_KEY`, hệ thống vẫn tự động khởi
-              tạo đề mẫu chuẩn JSON theo đúng cấu trúc để bạn kiểm thử và chỉnh sửa
-              trước khi lưu!
-            </p>
-          </div>
-        ) : null}
 
         {error ? (
           <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-700">
