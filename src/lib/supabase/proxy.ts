@@ -99,29 +99,24 @@ export async function updateSession(request: NextRequest) {
       isDashboardRoot ||
       isAuthPage)
   ) {
+    // Prefer public.users.role as the single source of truth (matches requireRole)
+    const { data: profile } = await supabase
+      .from("users")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+
     const appMeta = claims?.app_metadata as Record<string, unknown> | undefined;
-    let role: UserRole | null =
-      appMeta?.role === "admin" ||
-      appMeta?.role === "teacher" ||
-      appMeta?.role === "student"
-        ? appMeta.role
-        : null;
-
-    if (!role) {
-      const { data: profile } = await supabase
-        .from("users")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-
-      if (
-        profile?.role === "admin" ||
-        profile?.role === "teacher" ||
-        profile?.role === "student"
-      ) {
-        role = profile.role;
-      }
-    }
+    const role: UserRole | null =
+      profile?.role === "admin" ||
+      profile?.role === "teacher" ||
+      profile?.role === "student"
+        ? profile.role
+        : appMeta?.role === "admin" ||
+            appMeta?.role === "teacher" ||
+            appMeta?.role === "student"
+          ? appMeta.role
+          : null;
 
     if (role) {
       // Redirect logged-in users away from /login, /register, or /dashboard to their role dashboard
