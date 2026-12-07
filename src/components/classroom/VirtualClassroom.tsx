@@ -1615,51 +1615,6 @@ export function VirtualClassroom({
                 />
               ))}
 
-              {/* Show Teacher's Camera or Shared Screen (with Teacher camera shrunk in corner) */}
-              {(() => {
-                const remoteTeacher = peerList.find((p) => p.role === "teacher");
-                const showTeacherStage = isTeacher
-                  ? camOn || screenSharing
-                  : Boolean(
-                      remoteTeacher &&
-                        (remoteTeacher.camOn || remoteTeacher.screenSharing)
-                    );
-                if (!showTeacherStage) return null;
-
-                const isSharing = isTeacher
-                  ? screenSharing
-                  : Boolean(remoteTeacher?.screenSharing);
-
-                return (
-                  <div
-                    className={`mb-4 ${
-                      isSharing
-                        ? "max-w-5xl mx-auto w-full"
-                        : "max-w-xs ml-auto w-full"
-                    }`}
-                  >
-                    <VideoTile
-                      stream={
-                        isTeacher
-                          ? localStream
-                          : (remoteStreams[remoteTeacher!.peerId]?.stream ?? null)
-                      }
-                      muted={isTeacher}
-                      fullName={
-                        isTeacher
-                          ? profile.full_name
-                          : (remoteTeacher?.fullName ?? teacherInfo.full_name)
-                      }
-                      role="teacher"
-                      isSelf={isTeacher}
-                      micOn={isTeacher ? micOn : Boolean(remoteTeacher?.micOn)}
-                      camOn={isTeacher ? camOn : Boolean(remoteTeacher?.camOn)}
-                      screenSharing={isSharing}
-                    />
-                  </div>
-                );
-              })()}
-
               <ClassroomSimulationStage
                 classId={classId}
                 classNameTitle={classNameTitle}
