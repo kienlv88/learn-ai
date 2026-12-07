@@ -479,10 +479,25 @@ export function VirtualClassroom({
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(isTeacher);
   const [micPermittedByTeacher, setMicPermittedByTeacher] = useState(isTeacher);
+  const [permittedStudents, setPermittedStudents] = useState<
+    Record<string, boolean>
+  >({});
   const [camOn, setCamOn] = useState(isTeacher);
   const [screenSharing, setScreenSharing] = useState(false);
   const [usingSyntheticVideo, setUsingSyntheticVideo] = useState(false);
   const usingSyntheticAudioRef = useRef(false);
+  const camOnRef = useRef(camOn);
+  const screenSharingRef = useRef(screenSharing);
+  const handleEnableMicRef = useRef<() => Promise<void>>(async () => {});
+  const handleRevokeMicRef = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    camOnRef.current = camOn;
+  }, [camOn]);
+
+  useEffect(() => {
+    screenSharingRef.current = screenSharing;
+  }, [screenSharing]);
 
   // Presence & remote streams
   const [peers, setPeers] = useState<Record<string, PeerPresence>>({});
@@ -883,6 +898,39 @@ export function VirtualClassroom({
         }
       });
 
+      channel.on("broadcast", { event: "mic-permission" }, ({ payload }) => {
+        const targetId = String(payload?.studentId ?? "");
+        const allowed = Boolean(payload?.allowed);
+        if (!targetId) return;
+
+        if (targetId === "ALL") {
+          setPermittedStudents({});
+          if (!isTeacher) {
+            if (allowed) {
+              handleEnableMicRef.current();
+              setMediaNotice("🎤 Giáo viên đã bật Mic cho bạn!");
+            } else {
+              handleRevokeMicRef.current();
+              setMediaNotice("🔇 Giáo viên đã tắt & khóa Mic cả lớp.");
+            }
+          }
+          return;
+        }
+
+        setPermittedStudents((prev) => ({ ...prev, [targetId]: allowed }));
+        if (!isTeacher && targetId === profile.id) {
+          if (allowed) {
+            handleEnableMicRef.current();
+            setMediaNotice(
+              "🎤 Giáo viên đã cho phép & bật Mic của bạn — bạn có thể nói ngay!"
+            );
+          } else {
+            handleRevokeMicRef.current();
+            setMediaNotice("🔇 Giáo viên đã tắt & khóa Mic của bạn.");
+          }
+        }
+      });
+
       channel.subscribe(async (status) => {
         if (status === "SUBSCRIBED") {
           await channel.track({
@@ -1086,8 +1134,8 @@ export function VirtualClassroom({
       setMicOn(true);
       await broadcastPresenceState({
         micOn: true,
-        camOn,
-        screenSharing,
+        camOn: camOnRef.current,
+        screenSharing: screenSharingRef.current,
       });
     } else {
       setMicOn(false);
@@ -1106,8 +1154,30 @@ export function VirtualClassroom({
     setMicOn(false);
     await broadcastPresenceState({
       micOn: false,
-      camOn,
-      screenSharing,
+      camOn: camOnRef.current,
+      screenSharing: screenSharingRef.current,
+    });
+  }
+
+  useEffect(() => {
+    handleEnableMicRef.current = handleEnableMic;
+    handleRevokeMicRef.current = handleRevokeMic;
+  });
+
+  function broadcastMicPermission(
+    studentId: string | "ALL",
+    allowed: boolean
+  ) {
+    if (!isTeacher) return;
+    if (studentId === "ALL") {
+      setPermittedStudents({});
+    } else {
+      setPermittedStudents((prev) => ({ ...prev, [studentId]: allowed }));
+    }
+    channelRef.current?.send({
+      type: "broadcast",
+      event: "mic-permission",
+      payload: { studentId, allowed },
     });
   }
 
@@ -1630,6 +1700,8 @@ export function VirtualClassroom({
                 micOn={micOn}
                 onEnableMic={handleEnableMic}
                 onDisableMic={handleRevokeMic}
+                permittedStudents={permittedStudents}
+                onBroadcastMicPermission={broadcastMicPermission}
               />
             </>
           ) : engineMode === "webrtc" ? (
@@ -1641,6 +1713,57 @@ export function VirtualClassroom({
                   stream={remoteStreams[peer.peerId]?.stream ?? null}
                 />
               ))}
+
+              {/* Teacher quick student mic control bar in Video WebRTC mode */}
+              {isTeacher ? (
+                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                      Mic Học sinh:
+                    </span>
+                    {roster.map((st) => {
+                      const peer = peerList.find((p) => p.userId === st.id);
+                      const isAllowed = Boolean(permittedStudents[st.id]);
+                      const isLiveMicOn = Boolean(peer?.micOn);
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() =>
+                            broadcastMicPermission(st.id, !isAllowed)
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                            isLiveMicOn || isAllowed
+                              ? "bg-emerald-600/90 hover:bg-emerald-500 text-white"
+                              : "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
+                          }`}
+                          title={
+                            isAllowed
+                              ? "Bấm để tắt & khóa Mic học sinh này"
+                              : "Bấm để cho phép & bật Mic học sinh này"
+                          }
+                        >
+                          {isLiveMicOn || isAllowed ? (
+                            <Mic className="w-3 h-3" />
+                          ) : (
+                            <MicOff className="w-3 h-3 text-slate-400" />
+                          )}
+                          <span>{st.full_name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => broadcastMicPermission("ALL", false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-rose-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <MicOff className="w-3 h-3" />
+                    Tắt Mic cả lớp
+                  </button>
+                </div>
+              ) : null}
 
               {/* Only show Teacher's Camera / Shared Screen (no student camera tiles) */}
               {isTeacher ? (

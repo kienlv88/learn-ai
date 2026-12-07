@@ -96,6 +96,8 @@ export function ClassroomSimulationStage({
   micOn,
   onEnableMic,
   onDisableMic,
+  permittedStudents,
+  onBroadcastMicPermission,
 }: {
   classId: string;
   classNameTitle: string;
@@ -109,6 +111,11 @@ export function ClassroomSimulationStage({
   micOn: boolean;
   onEnableMic: () => void;
   onDisableMic?: () => void;
+  permittedStudents?: Record<string, boolean>;
+  onBroadcastMicPermission?: (
+    studentId: string | "ALL",
+    allowed: boolean
+  ) => void;
 }) {
   const isTeacher = profile.role === "teacher";
   const supabase = useMemo(() => createClient(), []);
@@ -624,6 +631,7 @@ export function ClassroomSimulationStage({
       event: "spotlight-update",
       payload: { spotlight: nextSpot },
     });
+    onBroadcastMicPermission?.(callModalStudent.id, true);
   }
 
   function handleRandomCallStudent() {
@@ -649,6 +657,7 @@ export function ClassroomSimulationStage({
       event: "spotlight-update",
       payload: { spotlight: null },
     });
+    onBroadcastMicPermission?.("ALL", false);
   }
 
   function handleToggleStudentMicPermission(
@@ -662,6 +671,7 @@ export function ClassroomSimulationStage({
       event: "mic-permission",
       payload: { studentId: student.id, allowed },
     });
+    onBroadcastMicPermission?.(student.id, allowed);
     showToast(
       allowed
         ? `🎤 Đã cho phép & bật Mic cho ${student.full_name}.`
@@ -677,6 +687,7 @@ export function ClassroomSimulationStage({
       event: "mic-permission",
       payload: { studentId: "ALL", allowed: false },
     });
+    onBroadcastMicPermission?.("ALL", false);
     showToast("🔇 Đã tắt & khóa Mic toàn bộ học sinh trong lớp.");
   }
 
@@ -1857,19 +1868,30 @@ export function ClassroomSimulationStage({
 
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          const currentlyPermitted = Boolean(
+                            permittedStudents?.[selectedSeatStudent.id] ||
+                              permittedMicMap[selectedSeatStudent.id] ||
+                              webrtcMicOnUserIds.includes(
+                                selectedSeatStudent.id
+                              )
+                          );
                           handleToggleStudentMicPermission(
                             selectedSeatStudent,
-                            !permittedMicMap[selectedSeatStudent.id]
-                          )
-                        }
+                            !currentlyPermitted
+                          );
+                        }}
                         className={`col-span-2 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer ${
-                          permittedMicMap[selectedSeatStudent.id]
+                          permittedStudents?.[selectedSeatStudent.id] ||
+                          permittedMicMap[selectedSeatStudent.id] ||
+                          webrtcMicOnUserIds.includes(selectedSeatStudent.id)
                             ? "bg-rose-600/90 hover:bg-rose-600 text-white"
                             : "bg-emerald-600/90 hover:bg-emerald-600 text-white"
                         }`}
                       >
-                        {permittedMicMap[selectedSeatStudent.id] ? (
+                        {permittedStudents?.[selectedSeatStudent.id] ||
+                        permittedMicMap[selectedSeatStudent.id] ||
+                        webrtcMicOnUserIds.includes(selectedSeatStudent.id) ? (
                           <>
                             <MicOff className="w-4 h-4" />
                             Tắt & Khóa Mic của học sinh này
