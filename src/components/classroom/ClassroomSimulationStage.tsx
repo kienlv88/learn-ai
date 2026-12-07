@@ -1625,7 +1625,7 @@ export function ClassroomSimulationStage({
                       <span className="hidden lg:inline">Dãy bàn {rowIdx + 1} (Phải)</span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5 items-stretch">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 items-stretch">
                       {rowStudents.map((student, seatOffset) => {
                         const seatNumber = rowIdx * 4 + seatOffset + 1;
                         const isOnline = onlineSet.has(student.id);
@@ -1648,7 +1648,7 @@ export function ClassroomSimulationStage({
                             key={student.id}
                             type="button"
                             onClick={() => setSelectedSeatStudent(student)}
-                            className={`group relative text-left rounded-2xl transition-all overflow-hidden border cursor-pointer focus:outline-none ${
+                            className={`group relative text-left rounded-xl transition-all overflow-hidden border cursor-pointer focus:outline-none ${
                               isSelected
                                 ? "bg-indigo-950/80 border-indigo-400 ring-2 ring-indigo-400/50 -translate-y-0.5 shadow-lg"
                                 : isSpotlit
@@ -1663,22 +1663,22 @@ export function ClassroomSimulationStage({
                             }`}
                           >
                             {/* Realistic Wooden Desk Top Strip */}
-                            <div className="h-3 bg-gradient-to-r from-amber-800 via-amber-600 to-amber-800 border-b border-amber-950/70 flex items-center justify-between px-2.5">
-                              <span className="text-[9px] font-mono font-bold text-amber-100/90">
+                            <div className="h-2.5 bg-gradient-to-r from-amber-800 via-amber-600 to-amber-800 border-b border-amber-950/70 flex items-center justify-between px-2">
+                              <span className="text-[8px] font-mono font-bold text-amber-100/90">
                                 Bàn {seatNumber}
                               </span>
                               {studentWorks.length > 0 ? (
-                                <span className="text-[9px] font-bold text-amber-100 bg-black/25 px-1.5 rounded">
+                                <span className="text-[8px] font-bold text-amber-100 bg-black/25 px-1 rounded">
                                   📷 {studentWorks.length}
                                 </span>
                               ) : null}
                             </div>
 
-                            <div className="p-3.5 flex flex-col items-center text-center gap-2">
+                            <div className="p-2 flex flex-col items-center text-center gap-1">
                               {/* Student Avatar seated behind desk */}
                               <div className="relative">
                                 <div
-                                  className={`w-12 h-12 rounded-2xl font-extrabold text-sm flex items-center justify-center text-white shadow-md transition group-hover:scale-105 ${
+                                  className={`w-8 h-8 rounded-xl font-extrabold text-[11px] flex items-center justify-center text-white shadow-sm transition group-hover:scale-105 ${
                                     isSpotlit
                                       ? "bg-amber-500 text-slate-950"
                                       : isOnline
@@ -1690,36 +1690,36 @@ export function ClassroomSimulationStage({
                                 </div>
 
                                 <span
-                                  className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 ${
+                                  className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-900 ${
                                     isOnline ? "bg-emerald-400" : "bg-slate-500"
                                   }`}
                                 />
 
                                 {isSpotlit ? (
-                                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shadow animate-pulse">
+                                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] shadow animate-pulse">
                                     🎤
                                   </span>
                                 ) : isFastestHand ? (
                                   <span
-                                    className="absolute -top-2 -right-3 px-1.5 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-extrabold shadow animate-bounce"
+                                    className="absolute -top-1.5 -right-2 px-1 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[9px] font-extrabold shadow animate-bounce"
                                     title="Giơ tay nhanh nhất!"
                                   >
                                     ⚡#1
                                   </span>
                                 ) : handUp ? (
-                                  <span className="absolute -top-2 -right-2 px-1.5 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-bold shadow animate-bounce">
+                                  <span className="absolute -top-1.5 -right-1.5 px-1 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[9px] font-bold shadow animate-bounce">
                                     {handRank > 0 ? `#${handRank + 1}` : "✋"}
                                   </span>
                                 ) : null}
                               </div>
 
                               <div className="w-full min-w-0">
-                                <p className="font-bold text-xs sm:text-sm text-white truncate">
+                                <p className="font-bold text-[11px] leading-tight text-white truncate">
                                   {student.full_name}
                                   {isMe ? " (Em)" : ""}
                                 </p>
 
-                                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 text-[10px]">
+                                <div className="mt-1 flex flex-wrap items-center justify-center gap-0.5 text-[9px]">
                                   {att?.status === "present" ? (
                                     <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
                                       <CheckCircle2 className="w-2.5 h-2.5" />
@@ -1757,7 +1757,7 @@ export function ClassroomSimulationStage({
                               </div>
 
                               {/* Chair backrest hint at bottom */}
-                              <div className="w-16 h-1.5 rounded-full bg-slate-700/70 group-hover:bg-indigo-400/60 transition mt-0.5" />
+                              <div className="w-10 h-1 rounded-full bg-slate-700/70 group-hover:bg-indigo-400/60 transition" />
                             </div>
                           </button>
                         );
