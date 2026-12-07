@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getDashboardPathByRole } from "@/lib/supabase/proxy";
@@ -110,13 +109,6 @@ export async function signUpAction(
   _prevState: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  if (process.env.NEXT_PUBLIC_ALLOW_PUBLIC_SIGNUP !== "true") {
-    return {
-      error:
-        "Hệ thống đang ở chế độ lớp học riêng: Tài khoản học viên được Giáo viên cấp trực tiếp. Vui lòng liên hệ Giáo viên để nhận tài khoản và mã lớp.",
-    };
-  }
-
   const fullName = String(formData.get("full_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
@@ -143,53 +135,43 @@ export async function signUpAction(
     return { error: "Vui lòng chọn vai trò Giáo viên hoặc Học sinh." };
   }
 
-  const role: UserRole = rawRole;
-  const headerStore = await headers();
-  const origin =
-    headerStore.get("origin") ??
-    `${headerStore.get("x-forwarded-proto") ?? "http"}://${
-      headerStore.get("host") ?? "localhost:3000"
-    }`;
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: `${origin}/auth/callback`,
-      data: {
-        full_name: fullName,
-        role,
-      },
-    },
-  });
-
-  if (error) {
-    return { error: translateSupabaseAuthError(error.message) };
+  const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
+  if (!engineSecret) {
+    return { error: "Thiếu cấu hình bảo mật trên máy chủ." };
   }
 
-  // Supabase obfuscates duplicate signups when Confirm Email is ON by returning an empty identities array
-  if (
-    data.user &&
-    Array.isArray(data.user.identities) &&
-    data.user.identities.length === 0
-  ) {
+  const role: UserRole = rawRole;
+  const supabase = await createClient();
+
+  const { error: regErr } = await supabase.rpc("self_register_account", {
+    p_engine_secret: engineSecret,
+    p_full_name: fullName,
+    p_email: email,
+    p_password: password,
+    p_role: role,
+  });
+
+  if (regErr) {
+    return { error: regErr.message || "Không thể đăng ký tài khoản." };
+  }
+
+  // Immediately sign in and route to the chosen role's dashboard
+  const { error: signInErr } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (signInErr) {
     return {
-      error: "Email này đã được đăng ký. Vui lòng chuyển sang trang Đăng nhập.",
+      requiresEmailConfirmation: true,
+      successMessage: `Đã tạo tài khoản ${
+        role === "teacher" ? "Giáo viên" : "Học sinh"
+      } thành công! Vui lòng đăng nhập để bắt đầu.`,
     };
   }
 
-  if (data.session) {
-    revalidatePath("/", "layout");
-    redirect(getDashboardPathByRole(role));
-  }
-
-  return {
-    requiresEmailConfirmation: true,
-    successMessage: `Đăng ký thành công với vai trò ${
-      role === "teacher" ? "Giáo viên" : "Học sinh"
-    }! Vui lòng kiểm tra email (${email}) và nhấn vào liên kết xác nhận để kích hoạt tài khoản.`,
-  };
+  revalidatePath("/", "layout");
+  redirect(getDashboardPathByRole(role));
 }
 
 export async function signOutAction() {

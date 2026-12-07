@@ -742,6 +742,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      self_register_account: {
+        Args: {
+          p_engine_secret: string;
+          p_full_name: string;
+          p_email: string;
+          p_password: string;
+          p_role: string;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;

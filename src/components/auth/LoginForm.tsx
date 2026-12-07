@@ -117,23 +117,15 @@ export function LoginForm({
         )}
       </button>
 
-      {process.env.NEXT_PUBLIC_ALLOW_PUBLIC_SIGNUP === "true" ? (
-        <p className="text-center text-sm text-slate-600 pt-2">
-          Chưa có tài khoản?{" "}
-          <Link
-            href="/register"
-            className="font-semibold text-indigo-600 hover:text-indigo-700"
-          >
-            Đăng ký ngay
-          </Link>
-        </p>
-      ) : (
-        <p className="text-center text-xs text-slate-500 pt-2 leading-relaxed">
-          Học sinh chưa có tài khoản? Vui lòng liên hệ{" "}
-          <strong className="text-slate-700">Giáo viên</strong> để được cấp tài
-          khoản đăng nhập và mã lớp học.
-        </p>
-      )}
+      <p className="text-center text-sm text-slate-600 pt-2">
+        Chưa có tài khoản?{" "}
+        <Link
+          href="/register"
+          className="font-semibold text-indigo-600 hover:text-indigo-700"
+        >
+          Đăng ký tài khoản (Giáo viên / Học sinh)
+        </Link>
+      </p>
     </form>
   );
 }

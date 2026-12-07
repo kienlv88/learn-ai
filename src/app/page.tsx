@@ -17,8 +17,6 @@ import { BrandLogo } from "@/components/brand/BrandLogo";
 export default async function HomePage() {
   const profile = await getCurrentProfile();
   const dashboardHref = profile ? getDashboardPathByRole(profile.role) : null;
-  const allowPublicSignup =
-    process.env.NEXT_PUBLIC_ALLOW_PUBLIC_SIGNUP === "true";
 
   return (
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-indigo-50/70 via-white to-slate-50">
@@ -60,7 +58,7 @@ export default async function HomePage() {
                   </button>
                 </form>
               </>
-            ) : allowPublicSignup ? (
+            ) : (
               <>
                 <Link
                   href="/login"
@@ -76,14 +74,6 @@ export default async function HomePage() {
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </Link>
               </>
-            ) : (
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition shadow-sm"
-              >
-                <span>Đăng nhập lớp học</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </Link>
             )}
           </div>
         </div>
@@ -121,37 +111,23 @@ export default async function HomePage() {
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </Link>
-            ) : allowPublicSignup ? (
+            ) : (
               <>
                 <Link
                   href="/register?role=teacher"
                   className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold whitespace-nowrap shadow-md shadow-indigo-600/20 transition"
                 >
                   <BookOpen className="w-4 h-4 shrink-0" />
-                  <span>Bắt đầu với vai trò Giáo viên</span>
+                  <span>Đăng ký vai trò Giáo viên</span>
                 </Link>
                 <Link
                   href="/register?role=student"
                   className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold whitespace-nowrap shadow-sm transition"
                 >
                   <GraduationCap className="w-4 h-4 shrink-0" />
-                  <span>Tham gia với vai trò Học sinh</span>
+                  <span>Đăng ký vai trò Học sinh</span>
                 </Link>
               </>
-            ) : (
-              <div className="flex flex-col items-center gap-3">
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold whitespace-nowrap shadow-md shadow-indigo-600/20 transition"
-                >
-                  <GraduationCap className="w-4 h-4 shrink-0" />
-                  <span>Đăng nhập vào lớp học</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </Link>
-                <p className="text-xs text-slate-500">
-                  Học viên sử dụng tài khoản và mã lớp học do Giáo viên cấp để tham gia.
-                </p>
-              </div>
             )}
           </div>
         </div>
