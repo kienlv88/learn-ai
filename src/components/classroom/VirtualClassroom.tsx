@@ -478,7 +478,6 @@ export function VirtualClassroom({
   // Local media controls state
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(isTeacher);
-  const [micPermittedByTeacher, setMicPermittedByTeacher] = useState(isTeacher);
   const [permittedStudents, setPermittedStudents] = useState<
     Record<string, boolean>
   >({});
@@ -1056,12 +1055,8 @@ export function VirtualClassroom({
     roomKey,
   ]);
 
-  // Toggle Microphone (students may only toggle ON when permitted by teacher)
+  // Toggle Microphone (students start muted by default and can unmute anytime to speak)
   async function handleToggleMic() {
-    if (!isTeacher && !micPermittedByTeacher) {
-      return;
-    }
-
     const stream = localStreamRef.current;
     if (!stream) return;
 
@@ -1083,9 +1078,8 @@ export function VirtualClassroom({
     });
   }
 
-  // Automatically enable Microphone when teacher permits / invites student to answer
+  // Automatically enable Microphone when teacher permits / student unmutes
   async function handleEnableMic() {
-    setMicPermittedByTeacher(true);
     const stream = localStreamRef.current;
     if (!stream) return;
 
@@ -1142,10 +1136,9 @@ export function VirtualClassroom({
     }
   }
 
-  // Revoke student mic permission & mute immediately when teacher ends turn or locks mic
+  // Mute student mic when teacher explicitly toggles it off
   async function handleRevokeMic() {
     if (isTeacher) return;
-    setMicPermittedByTeacher(false);
     const stream = localStreamRef.current;
     const audioTrack = stream?.getAudioTracks()[0];
     if (audioTrack) {
@@ -1754,14 +1747,6 @@ export function VirtualClassroom({
                       );
                     })}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => broadcastMicPermission("ALL", false)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-rose-100 text-xs font-semibold cursor-pointer"
-                  >
-                    <MicOff className="w-3 h-3" />
-                    Tắt Mic cả lớp
-                  </button>
                 </div>
               ) : null}
 
@@ -1908,20 +1893,11 @@ export function VirtualClassroom({
             <button
               type="button"
               onClick={handleToggleMic}
-              disabled={!isTeacher && !micPermittedByTeacher}
-              title={
-                !isTeacher && !micPermittedByTeacher
-                  ? "Chỉ Giáo viên mới có quyền cho phép bật Mic của học sinh"
-                  : micOn
-                    ? "Tắt Mic"
-                    : "Bật Mic"
-              }
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
-                !isTeacher && !micPermittedByTeacher
-                  ? "bg-slate-800/80 text-slate-400 border border-slate-700 cursor-not-allowed opacity-80"
-                  : micOn
-                    ? "bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
-                    : "bg-red-600 hover:bg-red-700 text-white cursor-pointer"
+              title={micOn ? "Tắt Mic" : "Bật Mic để nói cho cả lớp nghe"}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                micOn
+                  ? "bg-slate-800 hover:bg-slate-700 text-white"
+                  : "bg-red-600 hover:bg-red-700 text-white"
               }`}
             >
               {micOn ? (
@@ -1930,11 +1906,7 @@ export function VirtualClassroom({
                 <MicOff className="w-4 h-4" />
               )}
               <span className="hidden sm:inline">
-                {!isTeacher && !micPermittedByTeacher
-                  ? "Chờ GV mở Mic"
-                  : micOn
-                    ? "Tắt Mic"
-                    : "Bật Mic"}
+                {micOn ? "Tắt Mic" : "Bật Mic"}
               </span>
             </button>
 

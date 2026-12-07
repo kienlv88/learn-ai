@@ -284,9 +284,6 @@ export function ClassroomSimulationStage({
         }
       } else {
         setPermittedMicMap({});
-        if (!isTeacher) {
-          onDisableMicRef.current?.();
-        }
       }
     });
 
@@ -657,7 +654,6 @@ export function ClassroomSimulationStage({
       event: "spotlight-update",
       payload: { spotlight: null },
     });
-    onBroadcastMicPermission?.("ALL", false);
   }
 
   function handleToggleStudentMicPermission(
@@ -674,21 +670,9 @@ export function ClassroomSimulationStage({
     onBroadcastMicPermission?.(student.id, allowed);
     showToast(
       allowed
-        ? `🎤 Đã cho phép & bật Mic cho ${student.full_name}.`
-        : `🔇 Đã tắt & khóa Mic của ${student.full_name}.`
+        ? `🎤 Đã bật Mic cho ${student.full_name}.`
+        : `🔇 Đã tắt Mic của ${student.full_name}.`
     );
-  }
-
-  function handleMuteAllStudents() {
-    if (!isTeacher) return;
-    setPermittedMicMap({});
-    simChannelRef.current?.send({
-      type: "broadcast",
-      event: "mic-permission",
-      payload: { studentId: "ALL", allowed: false },
-    });
-    onBroadcastMicPermission?.("ALL", false);
-    showToast("🔇 Đã tắt & khóa Mic toàn bộ học sinh trong lớp.");
   }
 
   function handleStudentSubmitBoardAnswer(e: React.FormEvent) {
@@ -1462,16 +1446,6 @@ export function ClassroomSimulationStage({
               >
                 <Shuffle className="w-3.5 h-3.5" />
                 Gọi ngẫu nhiên
-              </button>
-
-              <button
-                type="button"
-                onClick={handleMuteAllStudents}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-rose-100 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
-                title="Tắt & khóa Mic của tất cả học sinh"
-              >
-                <MicOff className="w-3.5 h-3.5" />
-                Tắt Mic cả lớp
               </button>
 
               <button
