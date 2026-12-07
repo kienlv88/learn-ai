@@ -69,8 +69,6 @@ const VOICE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   echoCancellation: true,
   noiseSuppression: true,
   autoGainControl: true,
-  channelCount: 1,
-  sampleRate: 48000,
 };
 
 function createSyntheticVideoTrack(
@@ -409,7 +407,13 @@ declare global {
   }
 }
 
-function RemoteAudioSink({ stream }: { stream: MediaStream | null }) {
+function RemoteAudioSink({
+  stream,
+  onAutoplayBlocked,
+}: {
+  stream: MediaStream | null;
+  onAutoplayBlocked?: () => void;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const el = audioRef.current;
@@ -423,20 +427,26 @@ function RemoteAudioSink({ stream }: { stream: MediaStream | null }) {
     el.volume = 1;
 
     const tryPlay = () => {
-      el.play().catch(() => {});
+      el.play().catch(() => {
+        onAutoplayBlocked?.();
+      });
     };
 
     el.play().catch(() => {
+      onAutoplayBlocked?.();
       // Retry playback on the next user gesture if browser autoplay policy blocked it
       window.addEventListener("pointerdown", tryPlay, { once: true });
       window.addEventListener("keydown", tryPlay, { once: true });
     });
 
+    stream.addEventListener("addtrack", tryPlay);
+
     return () => {
+      stream.removeEventListener("addtrack", tryPlay);
       window.removeEventListener("pointerdown", tryPlay);
       window.removeEventListener("keydown", tryPlay);
     };
-  }, [stream]);
+  }, [onAutoplayBlocked, stream]);
   return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
 }
 
@@ -656,6 +666,12 @@ export function VirtualClassroom({
           pc.connectionState === "closed"
         ) {
           closePeerConnection(remotePeerId);
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === "failed" && typeof pc.restartIce === "function") {
+          pc.restartIce();
         }
       };
 
@@ -1085,7 +1101,9 @@ export function VirtualClassroom({
 
     let audioTrack = stream.getAudioTracks()[0];
     if (
-      (!audioTrack || usingSyntheticAudioRef.current) &&
+      (!audioTrack ||
+        usingSyntheticAudioRef.current ||
+        audioTrack.readyState === "ended") &&
       typeof navigator !== "undefined" &&
       navigator.mediaDevices
     ) {
@@ -1108,9 +1126,15 @@ export function VirtualClassroom({
           usingSyntheticAudioRef.current = false;
 
           pcsRef.current.forEach((pc) => {
-            const audioSender = pc
-              .getSenders()
-              .find((s) => s.track?.kind === "audio");
+            const audioSender =
+              pc.getSenders().find((s) => s.track?.kind === "audio") ??
+              pc
+                .getTransceivers()
+                .find(
+                  (t) =>
+                    t.sender.track?.kind === "audio" ||
+                    t.receiver.track?.kind === "audio"
+                )?.sender;
             if (audioSender) {
               audioSender.replaceTrack(acquired).catch(() => {});
             } else {
@@ -1119,7 +1143,9 @@ export function VirtualClassroom({
           });
         }
       } catch {
-        // User blocked mic permission in browser
+        setMediaNotice(
+          "Không thể truy cập Micro. Hãy cấp quyền Micro cho trình duyệt (biểu tượng ổ khóa trên thanh địa chỉ) rồi bấm Bật Mic lại."
+        );
       }
     }
 
