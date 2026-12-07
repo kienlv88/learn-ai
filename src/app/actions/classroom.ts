@@ -346,8 +346,30 @@ export async function setClassLiveStatusAction(
     .update({ is_live: isLive })
     .eq("id", classId);
 
+  // Automatically delete all shared board images (Storage + DB) when ending the live class
+  if (!isLive) {
+    const { data: sharedWorks } = await supabase
+      .from("classroom_shared_works")
+      .select("id, storage_path")
+      .eq("class_id", classId);
+
+    const paths = (sharedWorks ?? [])
+      .map((w) => w.storage_path)
+      .filter((p): p is string => Boolean(p));
+
+    if (paths.length > 0) {
+      await supabase.storage.from("classroom-shares").remove(paths);
+    }
+
+    await supabase
+      .from("classroom_shared_works")
+      .delete()
+      .eq("class_id", classId);
+  }
+
   revalidatePath("/teacher");
   revalidatePath(`/teacher/classes/${classId}`);
+  revalidatePath(`/classroom/${classId}`);
   revalidatePath("/student");
   revalidatePath(`/student/classes/${classId}`);
 }

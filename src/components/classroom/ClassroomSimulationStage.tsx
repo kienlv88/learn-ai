@@ -11,7 +11,6 @@ import {
   Hand,
   ImagePlus,
   Loader2,
-  Maximize2,
   MessageSquareQuote,
   Mic,
   MonitorPlay,
@@ -25,6 +24,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import {
+  SharedPaperBoardCanvas,
+  type BoardAnnotationItem,
+} from "./SharedPaperBoardCanvas";
 import type { UserProfile, UserRole } from "@/types/database.types";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
@@ -51,6 +54,7 @@ export type SharedWorkItem = {
   imageUrl: string;
   is_pinned_on_board: boolean;
   teacher_comment: string;
+  annotations?: BoardAnnotationItem[];
   created_at: string;
 };
 
@@ -287,6 +291,17 @@ export function ClassroomSimulationStage({
         prev.map((w) =>
           w.id === workId ? { ...w, teacher_comment: comment } : w
         )
+      );
+    });
+
+    channel.on("broadcast", { event: "board-annotation" }, ({ payload }) => {
+      const workId = String(payload?.workId ?? "");
+      const annotations = Array.isArray(payload?.annotations)
+        ? (payload.annotations as BoardAnnotationItem[])
+        : [];
+      if (!workId) return;
+      setSharedWorks((prev) =>
+        prev.map((w) => (w.id === workId ? { ...w, annotations } : w))
       );
     });
 
@@ -612,6 +627,9 @@ export function ClassroomSimulationStage({
 
       const newWork: SharedWorkItem = {
         ...inserted,
+        annotations: Array.isArray(inserted.annotations)
+          ? (inserted.annotations as unknown as BoardAnnotationItem[])
+          : [],
         imageUrl: signed?.signedUrl ?? sharePreview ?? "",
       };
 
@@ -685,6 +703,32 @@ export function ClassroomSimulationStage({
       payload: { workId, comment },
     });
     showToast("Đã gắn nhận xét của Giáo viên lên bài làm trên bảng!");
+  }
+
+  async function handleChangeWorkAnnotations(
+    workId: string,
+    nextAnnotations: BoardAnnotationItem[]
+  ) {
+    setSharedWorks((prev) =>
+      prev.map((w) =>
+        w.id === workId ? { ...w, annotations: nextAnnotations } : w
+      )
+    );
+
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "board-annotation",
+      payload: { workId, annotations: nextAnnotations },
+    });
+
+    if (isTeacher) {
+      await supabase
+        .from("classroom_shared_works")
+        .update({
+          annotations: nextAnnotations as unknown as Record<string, unknown>[],
+        })
+        .eq("id", workId);
+    }
   }
 
   // Computed stats
@@ -849,15 +893,6 @@ export function ClassroomSimulationStage({
 
               {pinnedWork ? (
                 <>
-                  <a
-                    href={pinnedWork.imageUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    Phóng to ảnh
-                  </a>
                   {isTeacher ? (
                     <button
                       type="button"
@@ -882,31 +917,32 @@ export function ClassroomSimulationStage({
             </div>
           </div>
 
-          {/* Board Mode A: Projecting a Student's Shared Exercise Photo */}
+          {/* Board Mode A: Projecting a Portrait Paper Photo with Teacher Annotations */}
           {pinnedWork ? (
-            <div className="py-4 grid grid-cols-1 md:grid-cols-12 gap-5 items-center flex-1">
-              <div className="md:col-span-7 rounded-2xl overflow-hidden bg-black/75 border border-emerald-700/50 flex items-center justify-center min-h-[220px] max-h-80">
-                {pinnedWork.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={pinnedWork.imageUrl}
-                    alt={pinnedWork.caption}
-                    className="max-h-76 w-auto object-contain"
-                  />
-                ) : (
-                  <span className="text-xs text-slate-400 py-12">
-                    Đang tải ảnh bài tập...
-                  </span>
-                )}
+            <div className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start flex-1">
+              <div className="lg:col-span-8">
+                <SharedPaperBoardCanvas
+                  imageUrl={pinnedWork.imageUrl}
+                  caption={pinnedWork.caption}
+                  annotations={pinnedWork.annotations ?? []}
+                  isTeacher={isTeacher}
+                  onChangeAnnotations={(next) =>
+                    handleChangeWorkAnnotations(pinnedWork.id, next)
+                  }
+                />
               </div>
 
-              <div className="md:col-span-5 space-y-3">
+              <div className="lg:col-span-4 space-y-3">
                 <div>
                   <span className="px-2.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[11px] font-bold">
                     Đang chiếu bài làm của {pinnedWork.author_name}
                   </span>
                   <p className="text-sm sm:text-base font-semibold text-white mt-1.5">
                     {pinnedWork.caption}
+                  </p>
+                  <p className="text-[11px] text-emerald-200/80 mt-1">
+                    Ảnh chia sẻ sẽ tự động được xóa sạch khi Giáo viên bấm Kết
+                    thúc lớp học.
                   </p>
                 </div>
 

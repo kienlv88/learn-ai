@@ -275,6 +275,7 @@ export type Database = {
           storage_path: string;
           is_pinned_on_board: boolean;
           teacher_comment: string;
+          annotations: Record<string, unknown>[];
           created_at: string;
         };
         ComputedFields: never;
@@ -288,6 +289,7 @@ export type Database = {
           storage_path: string;
           is_pinned_on_board?: boolean;
           teacher_comment?: string;
+          annotations?: Record<string, unknown>[];
           created_at?: string;
         };
         Update: {
@@ -300,6 +302,7 @@ export type Database = {
           storage_path?: string;
           is_pinned_on_board?: boolean;
           teacher_comment?: string;
+          annotations?: Record<string, unknown>[];
           created_at?: string;
         };
         Relationships: [];

@@ -137,6 +137,9 @@ export default async function VirtualClassroomPage({
     imageUrl: signedMap.get(w.storage_path) ?? "",
     is_pinned_on_board: w.is_pinned_on_board,
     teacher_comment: w.teacher_comment,
+    annotations: Array.isArray(w.annotations)
+      ? (w.annotations as SharedWorkItem["annotations"])
+      : [],
     created_at: w.created_at,
   }));
 
