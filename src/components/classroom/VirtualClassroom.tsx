@@ -858,6 +858,41 @@ export function VirtualClassroom({
     });
   }
 
+  // Automatically enable student's Microphone when invited to answer on Spotlight
+  async function handleEnableMic() {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+
+    let audioTrack = stream.getAudioTracks()[0];
+    if (!audioTrack && typeof navigator !== "undefined" && navigator.mediaDevices) {
+      try {
+        const audioMedia = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        const acquired = audioMedia.getAudioTracks()[0];
+        if (acquired) {
+          stream.addTrack(acquired);
+          audioTrack = acquired;
+          pcsRef.current.forEach((pc) => {
+            pc.addTrack(acquired, stream);
+          });
+        }
+      } catch {
+        // User blocked mic permission in browser
+      }
+    }
+
+    if (audioTrack) {
+      audioTrack.enabled = true;
+    }
+    setMicOn(true);
+    await broadcastPresenceState({
+      micOn: true,
+      camOn,
+      screenSharing,
+    });
+  }
+
   // Toggle Camera
   async function handleToggleCam() {
     const stream = localStreamRef.current;
@@ -1341,11 +1376,7 @@ export function VirtualClassroom({
                 initialAttendance={initialAttendance}
                 initialSharedWorks={initialSharedWorks}
                 micOn={micOn}
-                onEnableMic={() => {
-                  if (!micOn) {
-                    handleToggleMic();
-                  }
-                }}
+                onEnableMic={handleEnableMic}
               />
             </>
           ) : engineMode === "webrtc" ? (

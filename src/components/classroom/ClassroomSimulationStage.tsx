@@ -166,6 +166,11 @@ export function ClassroomSimulationStage({
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
   const shareInputRef = useRef<HTMLInputElement | null>(null);
+  const onEnableMicRef = useRef(onEnableMic);
+
+  useEffect(() => {
+    onEnableMicRef.current = onEnableMic;
+  }, [onEnableMic]);
 
   const onlineSet = useMemo(
     () =>
@@ -251,8 +256,9 @@ export function ClassroomSimulationStage({
       if (next) {
         setPinnedWorkId(null);
         if (next.studentId === profile.id) {
+          onEnableMicRef.current();
           showToast(
-            `🎤 Cô giáo vừa mời bạn trả lời: "${next.questionPrompt}"`
+            `🎤 Giáo viên vừa mời bạn trả lời — Mic đã được tự động bật để bạn phát biểu!`
           );
         }
       }
