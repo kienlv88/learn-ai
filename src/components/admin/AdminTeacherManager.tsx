@@ -1,0 +1,851 @@
+"use client";
+
+import { useActionState, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  AlertTriangle,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Copy,
+  GraduationCap,
+  KeyRound,
+  Loader2,
+  Lock,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  adminChangeOwnPasswordAction,
+  adminDeleteTeacherAccountAction,
+  adminProvisionTeacherAction,
+  adminResetTeacherPasswordAction,
+  type AdminPasswordActionState,
+  type AdminTeacherActionState,
+} from "@/app/actions/admin";
+
+export type AdminTeacherItem = {
+  id: string;
+  email: string;
+  full_name: string;
+  created_at: string;
+  class_count: number;
+  student_count: number;
+  has_api_key: boolean;
+};
+
+export type AdminClassItem = {
+  id: string;
+  name: string;
+  subject: string;
+  grade_level: string;
+  class_code: string;
+  teacher_id: string;
+  teacher_name: string;
+  student_count: number;
+  created_at: string;
+};
+
+export type AdminSummary = {
+  teacher_count: number;
+  student_count: number;
+  class_count: number;
+  assignment_count: number;
+};
+
+function generateFriendlyPassword(): string {
+  const digits = Math.floor(1000 + Math.random() * 9000);
+  return `Teach@${digits}`;
+}
+
+export function AdminTeacherManager({
+  teachers,
+  classes,
+  summary,
+}: {
+  teachers: AdminTeacherItem[];
+  classes: AdminClassItem[];
+  summary: AdminSummary;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<"teachers" | "classes" | "security">(
+    "teachers"
+  );
+  const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null
+  );
+
+  // Provision teacher modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [addState, addAction, addPending] = useActionState<
+    AdminTeacherActionState,
+    FormData
+  >(adminProvisionTeacherAction, {});
+  const [newPwd, setNewPwd] = useState(() => generateFriendlyPassword());
+  const [copiedNew, setCopiedNew] = useState(false);
+
+  // Reset teacher password modal
+  const [resetTarget, setResetTarget] = useState<AdminTeacherItem | null>(null);
+  const [resetPwd, setResetPwd] = useState(() => generateFriendlyPassword());
+  const [resetDoneMsg, setResetDoneMsg] = useState<string | null>(null);
+  const [copiedReset, setCopiedReset] = useState(false);
+
+  // Delete teacher modal
+  const [deleteTarget, setDeleteTarget] = useState<AdminTeacherItem | null>(null);
+
+  // Change own admin password
+  const [pwdState, pwdAction, pwdPending] = useActionState<
+    AdminPasswordActionState,
+    FormData
+  >(adminChangeOwnPasswordAction, {});
+
+  const filteredTeachers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return teachers;
+    return teachers.filter(
+      (t) =>
+        t.full_name.toLowerCase().includes(q) ||
+        t.email.toLowerCase().includes(q)
+    );
+  }, [search, teachers]);
+
+  const filteredClasses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return classes;
+    return classes.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.subject.toLowerCase().includes(q) ||
+        c.class_code.toLowerCase().includes(q) ||
+        c.teacher_name.toLowerCase().includes(q)
+    );
+  }, [classes, search]);
+
+  async function handleCopyHandover() {
+    if (!addState.provisioned) return;
+    const p = addState.provisioned;
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const msg = `Chào Thầy/Cô ${p.fullName},\nTrung tâm gửi thông tin tài khoản Giáo viên trên nền tảng Learn AI:\n• Link đăng nhập: ${origin}/login\n• Email: ${p.email}\n• Mật khẩu: ${p.password}\n\nThầy/Cô đăng nhập để tạo lớp, cấp tài khoản học sinh và vào mục Cài đặt cấu hình Gemini API Key riêng nhé!`;
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedNew(true);
+      setTimeout(() => setCopiedNew(false), 2500);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleConfirmReset(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    startTransition(async () => {
+      const res = await adminResetTeacherPasswordAction(
+        resetTarget.id,
+        resetPwd
+      );
+      if (res.error) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setResetDoneMsg(
+        `Đã đặt lại mật khẩu mới cho ${resetTarget.full_name}: ${resetPwd}`
+      );
+    });
+  }
+
+  async function handleCopyReset() {
+    if (!resetTarget) return;
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const msg = `Chào Thầy/Cô ${resetTarget.full_name},\nQuản trị viên đã đặt lại mật khẩu đăng nhập Learn AI:\n• Link: ${origin}/login\n• Email: ${resetTarget.email}\n• Mật khẩu mới: ${resetPwd}`;
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedReset(true);
+      setTimeout(() => setCopiedReset(false), 2500);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    const name = deleteTarget.full_name;
+    startTransition(async () => {
+      const res = await adminDeleteTeacherAccountAction(deleteTarget.id);
+      if (res.error) {
+        setBanner({ type: "err", text: res.error });
+        return;
+      }
+      setDeleteTarget(null);
+      setBanner({
+        type: "ok",
+        text: `Đã khóa & xóa tài khoản Giáo viên "${name}" khỏi trung tâm.`,
+      });
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Center KPIs */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Giáo viên trung tâm
+            </span>
+            <ShieldCheck className="w-4 h-4 text-violet-600" />
+          </div>
+          <p className="mt-3 text-3xl font-extrabold text-slate-900">
+            {summary.teacher_count}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">Tài khoản đang hoạt động</p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Tổng số Lớp học
+            </span>
+            <BookOpen className="w-4 h-4 text-indigo-600" />
+          </div>
+          <p className="mt-3 text-3xl font-extrabold text-indigo-600">
+            {summary.class_count}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">Trên toàn hệ thống</p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Tổng Học sinh
+            </span>
+            <GraduationCap className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="mt-3 text-3xl font-extrabold text-emerald-600">
+            {summary.student_count}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">Học viên toàn trung tâm</p>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Đề & Bài tập
+            </span>
+            <ClipboardList className="w-4 h-4 text-amber-600" />
+          </div>
+          <p className="mt-3 text-3xl font-extrabold text-slate-900">
+            {summary.assignment_count}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">Đã khởi tạo trên nền tảng</p>
+        </div>
+      </div>
+
+      {banner ? (
+        <div
+          className={`rounded-2xl border p-4 flex items-center justify-between gap-3 text-xs sm:text-sm ${
+            banner.type === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-red-50 border-red-200 text-red-800"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {banner.type === "ok" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            )}
+            <span className="font-medium">{banner.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBanner(null)}
+            className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Tabs & Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("teachers")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              activeTab === "teachers"
+                ? "bg-violet-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Giáo viên ({teachers.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("classes")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              activeTab === "classes"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Tất cả lớp học ({classes.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("security")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              activeTab === "security"
+                ? "bg-slate-900 text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Đổi mật khẩu Admin</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {activeTab !== "security" ? (
+            <div className="relative min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  activeTab === "teachers"
+                    ? "Tìm tên, email giáo viên..."
+                    : "Tìm tên lớp, mã lớp, giáo viên..."
+                }
+                className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-violet-500 focus:outline-none"
+              />
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewPwd(generateFriendlyPassword());
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-xs transition cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4 shrink-0" />
+            <span>Cấp tài khoản Giáo viên</span>
+          </button>
+        </div>
+      </div>
+
+      {/* TAB 1: Teachers List */}
+      {activeTab === "teachers" ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {filteredTeachers.length === 0 ? (
+            <div className="p-12 text-center text-sm text-slate-500">
+              Chưa có tài khoản Giáo viên nào khớp với từ khóa tìm kiếm.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {filteredTeachers.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/50 transition"
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-900 text-sm sm:text-base">
+                        {t.full_name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold whitespace-nowrap">
+                        Giáo viên
+                      </span>
+                      {t.has_api_key ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold whitespace-nowrap">
+                          <Sparkles className="w-3 h-3" />
+                          Đã cấu hình Gemini Key
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold whitespace-nowrap">
+                          Chưa cài API Key riêng
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                      <span className="font-mono text-slate-600">{t.email}</span>
+                      <span>
+                        • <strong className="text-slate-700">{t.class_count}</strong> lớp học
+                      </span>
+                      <span>
+                        • <strong className="text-slate-700">{t.student_count}</strong> học sinh
+                      </span>
+                      <span>
+                        • Tạo ngày{" "}
+                        {new Date(t.created_at).toLocaleDateString("vi-VN")}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetTarget(t);
+                        setResetPwd(generateFriendlyPassword());
+                        setResetDoneMsg(null);
+                        setCopiedReset(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span>Đặt lại MK</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(t)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Xóa TK</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : activeTab === "classes" ? (
+        /* TAB 2: All Center Classes */
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {filteredClasses.length === 0 ? (
+            <div className="p-12 text-center text-sm text-slate-500">
+              Chưa có lớp học nào trong trung tâm.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                    <th className="py-3.5 px-5">Lớp học</th>
+                    <th className="py-3.5 px-4">Môn / Khối</th>
+                    <th className="py-3.5 px-4">Mã lớp</th>
+                    <th className="py-3.5 px-4">Giáo viên phụ trách</th>
+                    <th className="py-3.5 px-5 text-right">Sĩ số</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                  {filteredClasses.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50/60">
+                      <td className="py-3.5 px-5 font-bold text-slate-900">
+                        {c.name}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600">
+                        {c.subject} • Lớp {c.grade_level}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-bold">
+                          {c.class_code}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-indigo-700">
+                        {c.teacher_name}
+                      </td>
+                      <td className="py-3.5 px-5 text-right font-bold text-slate-900">
+                        {c.student_count} HS
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* TAB 3: Change Own Admin Password */
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs max-w-lg space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Đổi mật khẩu Quản trị viên (Admin)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Hãy đổi mật khẩu mặc định ngay khi đưa trung tâm vào hoạt động.
+              </p>
+            </div>
+          </div>
+
+          {pwdState.error ? (
+            <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+              {pwdState.error}
+            </div>
+          ) : null}
+          {pwdState.success ? (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800 font-semibold">
+              {pwdState.success}
+            </div>
+          ) : null}
+
+          <form action={pwdAction} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mật khẩu hiện tại
+              </label>
+              <input
+                name="current_password"
+                type="password"
+                required
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Mật khẩu mới (tối thiểu 6 ký tự)
+              </label>
+              <input
+                name="new_password"
+                type="password"
+                required
+                minLength={6}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Nhập lại mật khẩu mới
+              </label>
+              <input
+                name="confirm_password"
+                type="password"
+                required
+                minLength={6}
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={pwdPending}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              {pwdPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-4 h-4" />
+              )}
+              <span>Cập nhật mật khẩu Admin</span>
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 1: Provision New Teacher */}
+      {showAddModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => setShowAddModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Cấp tài khoản Giáo viên mới
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Giáo viên nhận tài khoản là có thể tạo lớp, cấp tài khoản học
+                  sinh và giảng dạy ngay.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {addState.error ? (
+              <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-700">
+                {addState.error}
+              </div>
+            ) : null}
+
+            {addState.provisioned ? (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2.5 text-xs">
+                <p className="font-bold text-emerald-900">
+                  ✓ Đã cấp tài khoản Giáo viên cho {addState.provisioned.fullName}!
+                </p>
+                <div className="bg-white rounded-lg p-2.5 border border-emerald-200 font-mono space-y-1">
+                  <p>Email: {addState.provisioned.email}</p>
+                  <p>Mật khẩu: {addState.provisioned.password}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyHandover}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  {copiedNew ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Đã sao chép tin nhắn!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Sao chép tin nhắn gửi Giáo viên</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : null}
+
+            <form action={addAction} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Họ và tên Giáo viên *
+                </label>
+                <input
+                  name="full_name"
+                  required
+                  placeholder="VD: Thầy Phạm Hoàng Nam"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email đăng nhập *
+                </label>
+                <input
+                  name="email"
+                  type="email"
+                  required
+                  placeholder="VD: nam.gv@trungtam.vn"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Mật khẩu khởi tạo *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNewPwd(generateFriendlyPassword())}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-600 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Ngẫu nhiên
+                  </button>
+                </div>
+                <input
+                  name="password"
+                  required
+                  minLength={6}
+                  value={newPwd}
+                  onChange={(e) => setNewPwd(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={addPending}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+              >
+                {addPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserPlus className="w-4 h-4" />
+                )}
+                <span>Cấp tài khoản Giáo viên</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 2: Reset Teacher Password */}
+      {resetTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => setResetTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Đặt lại mật khẩu Giáo viên
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {resetTarget.full_name} ({resetTarget.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {resetDoneMsg ? (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2.5 text-xs">
+                <p className="font-bold text-emerald-900">{resetDoneMsg}</p>
+                <button
+                  type="button"
+                  onClick={handleCopyReset}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  {copiedReset ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Đã sao chép!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Sao chép mật khẩu gửi Giáo viên</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleConfirmReset} className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold text-slate-700">
+                      Mật khẩu mới
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setResetPwd(generateFriendlyPassword())}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Ngẫu nhiên
+                    </button>
+                  </div>
+                  <input
+                    required
+                    minLength={6}
+                    value={resetPwd}
+                    onChange={(e) => setResetPwd(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+                >
+                  {isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <KeyRound className="w-4 h-4" />
+                  )}
+                  <span>Xác nhận đặt lại mật khẩu</span>
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* MODAL 3: Delete Teacher Account */}
+      {deleteTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => !isPending && setDeleteTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Xóa tài khoản Giáo viên?
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Thao tác này không thể hoàn tác.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => setDeleteTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-rose-50/80 border border-rose-200 p-3.5 text-xs text-rose-900 leading-relaxed">
+              Bạn sắp khóa & xóa tài khoản Giáo viên{" "}
+              <strong>{deleteTarget.full_name}</strong> (
+              <span className="font-mono">{deleteTarget.email}</span>). Giáo viên
+              này sẽ mất quyền đăng nhập ngay lập tức và email sẽ được giải
+              phóng để cấp lại nếu cần.
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {isPending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>Xác nhận xóa tài khoản</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

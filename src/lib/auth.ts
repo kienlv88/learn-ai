@@ -26,7 +26,11 @@ export async function getCurrentProfile(): Promise<UserProfile | null> {
   // Fallback self-heal if an auth user existed prior to trigger setup
   const rawMetaRole = user.app_metadata?.role ?? user.user_metadata?.role;
   const fallbackRole: UserRole =
-    rawMetaRole === "teacher" ? "teacher" : "student";
+    rawMetaRole === "admin"
+      ? "admin"
+      : rawMetaRole === "teacher"
+        ? "teacher"
+        : "student";
   const fallbackName =
     typeof user.user_metadata?.full_name === "string" &&
     user.user_metadata.full_name.trim()
@@ -56,9 +60,11 @@ export async function requireRole(expectedRole: UserRole): Promise<UserProfile> 
 
   if (profile.role !== expectedRole) {
     const fallbackDashboard =
-      profile.role === "teacher"
-        ? "/teacher?denied=student"
-        : "/student?denied=teacher";
+      profile.role === "admin"
+        ? `/admin?denied=${expectedRole}`
+        : profile.role === "teacher"
+          ? `/teacher?denied=${expectedRole}`
+          : `/student?denied=${expectedRole}`;
     redirect(fallbackDashboard);
   }
 

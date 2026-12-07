@@ -66,16 +66,25 @@ export async function signInAction(
     .maybeSingle();
 
   const role: UserRole =
-    profile?.role === "teacher" || profile?.role === "student"
+    profile?.role === "admin" ||
+    profile?.role === "teacher" ||
+    profile?.role === "student"
       ? profile.role
-      : data.user.app_metadata?.role === "teacher"
-        ? "teacher"
-        : "student";
+      : data.user.app_metadata?.role === "admin"
+        ? "admin"
+        : data.user.app_metadata?.role === "teacher"
+          ? "teacher"
+          : "student";
 
   const defaultDashboard = getDashboardPathByRole(role);
 
   let destination = defaultDashboard;
   if (
+    role === "admin" &&
+    (requestedNext === "/admin" || requestedNext.startsWith("/admin/"))
+  ) {
+    destination = requestedNext;
+  } else if (
     requestedNext.startsWith("/classroom/")
   ) {
     destination = requestedNext;

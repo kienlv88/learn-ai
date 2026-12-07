@@ -38,14 +38,18 @@ import {
   type SharedWorkItem,
 } from "./ClassroomSimulationStage";
 import { BrandLogo } from "@/components/brand/BrandLogo";
-import type { ClassMessageRow, UserProfile } from "@/types/database.types";
+import type {
+  ClassMessageRow,
+  UserProfile,
+  UserRole,
+} from "@/types/database.types";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 type PeerPresence = {
   peerId: string;
   userId: string;
   fullName: string;
-  role: "teacher" | "student";
+  role: UserRole;
   micOn: boolean;
   camOn: boolean;
   screenSharing: boolean;
@@ -63,7 +67,7 @@ const ICE_SERVERS: RTCIceServer[] = [
 
 function createSyntheticVideoTrack(
   fullName: string,
-  role: "teacher" | "student"
+  role: UserRole
 ): { track: MediaStreamTrack; stopAnimation: () => void } {
   const canvas = document.createElement("canvas");
   canvas.width = 640;
@@ -164,7 +168,7 @@ function VideoTile({
   stream: MediaStream | null;
   muted?: boolean;
   fullName: string;
-  role: "teacher" | "student";
+  role: UserRole;
   isSelf?: boolean;
   micOn: boolean;
   camOn: boolean;

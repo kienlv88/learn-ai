@@ -25,7 +25,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { UserProfile } from "@/types/database.types";
+import type { UserProfile, UserRole } from "@/types/database.types";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 export type RosterStudent = {
@@ -45,7 +45,7 @@ export type SharedWorkItem = {
   id: string;
   author_id: string;
   author_name: string;
-  author_role: "teacher" | "student";
+  author_role: UserRole;
   caption: string;
   storage_path: string;
   imageUrl: string;

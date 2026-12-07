@@ -24,7 +24,9 @@ function redirectWithCookies(
 }
 
 export function getDashboardPathByRole(role: UserRole): string {
-  return role === "teacher" ? "/teacher" : "/student";
+  if (role === "admin") return "/admin";
+  if (role === "teacher") return "/teacher";
+  return "/student";
 }
 
 export async function updateSession(request: NextRequest) {
@@ -62,6 +64,8 @@ export async function updateSession(request: NextRequest) {
   const userId = typeof claims?.sub === "string" ? claims.sub : null;
 
   const pathname = request.nextUrl.pathname;
+  const isAdminRoute =
+    pathname === "/admin" || pathname.startsWith("/admin/");
   const isTeacherRoute =
     pathname === "/teacher" || pathname.startsWith("/teacher/");
   const isStudentRoute =
@@ -74,7 +78,11 @@ export async function updateSession(request: NextRequest) {
   // 1. Block unauthenticated access to protected routes
   if (
     !userId &&
-    (isTeacherRoute || isStudentRoute || isClassroomRoute || isDashboardRoot)
+    (isAdminRoute ||
+      isTeacherRoute ||
+      isStudentRoute ||
+      isClassroomRoute ||
+      isDashboardRoot)
   ) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
@@ -85,11 +93,17 @@ export async function updateSession(request: NextRequest) {
   // 2. Resolve authoritative role for authenticated users on role-sensitive routes
   if (
     userId &&
-    (isTeacherRoute || isStudentRoute || isDashboardRoot || isAuthPage)
+    (isAdminRoute ||
+      isTeacherRoute ||
+      isStudentRoute ||
+      isDashboardRoot ||
+      isAuthPage)
   ) {
     const appMeta = claims?.app_metadata as Record<string, unknown> | undefined;
     let role: UserRole | null =
-      appMeta?.role === "teacher" || appMeta?.role === "student"
+      appMeta?.role === "admin" ||
+      appMeta?.role === "teacher" ||
+      appMeta?.role === "student"
         ? appMeta.role
         : null;
 
@@ -100,7 +114,11 @@ export async function updateSession(request: NextRequest) {
         .eq("id", userId)
         .maybeSingle();
 
-      if (profile?.role === "teacher" || profile?.role === "student") {
+      if (
+        profile?.role === "admin" ||
+        profile?.role === "teacher" ||
+        profile?.role === "student"
+      ) {
         role = profile.role;
       }
     }
@@ -115,9 +133,17 @@ export async function updateSession(request: NextRequest) {
       }
 
       // Strictly block cross-role access
+      if (isAdminRoute && role !== "admin") {
+        const deniedUrl = request.nextUrl.clone();
+        deniedUrl.pathname = getDashboardPathByRole(role);
+        deniedUrl.search = "";
+        deniedUrl.searchParams.set("denied", "admin");
+        return redirectWithCookies(deniedUrl, supabaseResponse);
+      }
+
       if (isTeacherRoute && role !== "teacher") {
         const deniedUrl = request.nextUrl.clone();
-        deniedUrl.pathname = "/student";
+        deniedUrl.pathname = getDashboardPathByRole(role);
         deniedUrl.search = "";
         deniedUrl.searchParams.set("denied", "teacher");
         return redirectWithCookies(deniedUrl, supabaseResponse);
@@ -125,7 +151,7 @@ export async function updateSession(request: NextRequest) {
 
       if (isStudentRoute && role !== "student") {
         const deniedUrl = request.nextUrl.clone();
-        deniedUrl.pathname = "/teacher";
+        deniedUrl.pathname = getDashboardPathByRole(role);
         deniedUrl.search = "";
         deniedUrl.searchParams.set("denied", "student");
         return redirectWithCookies(deniedUrl, supabaseResponse);

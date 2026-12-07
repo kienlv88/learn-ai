@@ -10,6 +10,7 @@ import {
   GraduationCap,
   LogOut,
   Settings,
+  ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -26,9 +27,19 @@ function getInitials(fullName: string): string {
 
 export function DashboardNavbar({ profile }: { profile: UserProfile }) {
   const pathname = usePathname();
+  const isAdmin = profile.role === "admin";
   const isTeacher = profile.role === "teacher";
 
-  const navItems = isTeacher
+  const navItems = isAdmin
+    ? [
+        {
+          href: "/admin",
+          label: "Quản trị Trung tâm",
+          icon: ShieldCheck,
+          active: pathname === "/admin" || pathname.startsWith("/admin/"),
+        },
+      ]
+    : isTeacher
     ? [
         {
           href: "/teacher",
@@ -95,8 +106,14 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
         <div className="h-16 flex items-center justify-between gap-3">
           {/* Left: Standout Learn AI Brand Logo */}
           <BrandLogo
-            href={isTeacher ? "/teacher" : "/student"}
-            subtitle={isTeacher ? "Không gian Giáo viên" : "Không gian Học sinh"}
+            href={isAdmin ? "/admin" : isTeacher ? "/teacher" : "/student"}
+            subtitle={
+              isAdmin
+                ? "Quản trị Trung tâm"
+                : isTeacher
+                  ? "Không gian Giáo viên"
+                  : "Không gian Học sinh"
+            }
             size="md"
           />
 
@@ -136,9 +153,11 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
             >
               <div
                 className={`w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-2xs ${
-                  isTeacher
-                    ? "bg-gradient-to-br from-indigo-600 to-violet-600"
-                    : "bg-gradient-to-br from-emerald-600 to-teal-500"
+                  isAdmin
+                    ? "bg-gradient-to-br from-violet-600 to-rose-500"
+                    : isTeacher
+                      ? "bg-gradient-to-br from-indigo-600 to-violet-600"
+                      : "bg-gradient-to-br from-emerald-600 to-teal-500"
                 }`}
               >
                 {initials}
@@ -155,12 +174,14 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
 
               <span
                 className={`px-2 py-0.5 text-[11px] font-bold rounded-full whitespace-nowrap shrink-0 ${
-                  isTeacher
-                    ? "bg-indigo-100 text-indigo-700"
-                    : "bg-emerald-100 text-emerald-700"
+                  isAdmin
+                    ? "bg-violet-100 text-violet-700"
+                    : isTeacher
+                      ? "bg-indigo-100 text-indigo-700"
+                      : "bg-emerald-100 text-emerald-700"
                 }`}
               >
-                {isTeacher ? "Giáo viên" : "Học sinh"}
+                {isAdmin ? "Admin" : isTeacher ? "Giáo viên" : "Học sinh"}
               </span>
             </div>
 

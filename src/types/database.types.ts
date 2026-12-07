@@ -6,7 +6,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
-export type UserRole = "teacher" | "student";
+export type UserRole = "admin" | "teacher" | "student";
 export type ClassMemberStatus = "pending" | "approved";
 export type ClassMaterialType = "document" | "video" | "recording" | "link";
 
@@ -696,6 +696,36 @@ export type Database = {
         Args: {
           p_engine_secret: string;
           p_student_id: string;
+        };
+        Returns: boolean;
+      };
+      admin_get_center_overview: {
+        Args: {
+          p_engine_secret: string;
+        };
+        Returns: Json;
+      };
+      admin_provision_teacher: {
+        Args: {
+          p_engine_secret: string;
+          p_full_name: string;
+          p_email: string;
+          p_password: string;
+        };
+        Returns: Json;
+      };
+      admin_reset_teacher_password: {
+        Args: {
+          p_engine_secret: string;
+          p_teacher_id: string;
+          p_new_password: string;
+        };
+        Returns: boolean;
+      };
+      admin_disable_teacher_account: {
+        Args: {
+          p_engine_secret: string;
+          p_teacher_id: string;
         };
         Returns: boolean;
       };
