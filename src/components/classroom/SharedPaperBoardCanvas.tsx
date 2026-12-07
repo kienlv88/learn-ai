@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Eraser,
+  Hand,
   Highlighter,
-  Maximize2,
-  MousePointer,
   PenTool,
   RotateCw,
   Type,
   Undo2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 
 export type BoardAnnotationItem =
@@ -31,7 +32,7 @@ export type BoardAnnotationItem =
       text: string;
     };
 
-type DrawTool = "view" | "pen" | "highlighter" | "text";
+type BoardTool = "pan" | "pen" | "highlighter" | "text";
 
 const COLOR_OPTIONS = [
   { label: "Đỏ chấm bài", value: "#ef4444" },
@@ -42,6 +43,10 @@ const COLOR_OPTIONS = [
   { label: "Trắng", value: "#ffffff" },
 ];
 
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3.5;
+const ZOOM_STEP = 0.25;
+
 function drawAnnotationsOnCanvas(
   canvas: HTMLCanvasElement,
   annotations: BoardAnnotationItem[],
@@ -50,10 +55,13 @@ function drawAnnotationsOnCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const rect = canvas.getBoundingClientRect();
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (w === 0 || h === 0) return;
+
   const dpr = window.devicePixelRatio || 1;
-  const targetW = Math.max(1, Math.round(rect.width * dpr));
-  const targetH = Math.max(1, Math.round(rect.height * dpr));
+  const targetW = Math.max(1, Math.round(w * dpr));
+  const targetH = Math.max(1, Math.round(h * dpr));
 
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW;
@@ -62,7 +70,7 @@ function drawAnnotationsOnCanvas(
 
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, rect.width, rect.height);
+  ctx.clearRect(0, 0, w, h);
 
   const items = activeStroke ? [...annotations, activeStroke] : annotations;
 
@@ -78,23 +86,23 @@ function drawAnnotationsOnCanvas(
 
       ctx.beginPath();
       const first = item.points[0];
-      ctx.moveTo(first.x * rect.width, first.y * rect.height);
+      ctx.moveTo(first.x * w, first.y * h);
       if (item.points.length === 1) {
-        ctx.lineTo(first.x * rect.width + 0.1, first.y * rect.height + 0.1);
+        ctx.lineTo(first.x * w + 0.1, first.y * h + 0.1);
       } else {
         for (let i = 1; i < item.points.length; i++) {
           const pt = item.points[i];
-          ctx.lineTo(pt.x * rect.width, pt.y * rect.height);
+          ctx.lineTo(pt.x * w, pt.y * h);
         }
       }
       ctx.stroke();
       ctx.restore();
     } else if (item.kind === "text") {
       ctx.save();
-      const fontSize = Math.max(13, Math.round(rect.width * 0.036));
+      const fontSize = Math.max(13, Math.round(w * 0.036));
       ctx.font = `700 ${fontSize}px sans-serif`;
-      const x = item.x * rect.width;
-      const y = item.y * rect.height;
+      const x = item.x * w;
+      const y = item.y * h;
       const lines = item.text.split("\n");
       const lineHeight = fontSize * 1.28;
       const maxLineW = Math.max(
@@ -106,7 +114,6 @@ function drawAnnotationsOnCanvas(
       const boxW = maxLineW + padX * 2;
       const boxH = lines.length * lineHeight + padY * 2;
 
-      // Crisp translucent backing pill so text is readable over any paper color
       ctx.fillStyle =
         item.color.toLowerCase() === "#ffffff"
           ? "rgba(15, 23, 42, 0.82)"
@@ -143,11 +150,15 @@ export function SharedPaperBoardCanvas({
   isTeacher: boolean;
   onChangeAnnotations: (next: BoardAnnotationItem[]) => void;
 }) {
-  const [tool, setTool] = useState<DrawTool>(isTeacher ? "pen" : "view");
+  const [tool, setTool] = useState<BoardTool>(isTeacher ? "pen" : "pan");
   const [color, setColor] = useState<string>("#ef4444");
   const [strokeWidth, setStrokeWidth] = useState<number>(3);
   const [rotationDeg, setRotationDeg] = useState<number>(0);
-  const [zoomOpen, setZoomOpen] = useState(false);
+
+  // Inline Zoom & Pan states directly on the board
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
 
   const [pendingTextPos, setPendingTextPos] = useState<{
     x: number;
@@ -156,9 +167,14 @@ export function SharedPaperBoardCanvas({
   const [pendingTextValue, setPendingTextValue] = useState("");
 
   const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const zoomCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<BoardAnnotationItem | null>(null);
   const isDrawingRef = useRef(false);
+  const panStartRef = useRef<{
+    clientX: number;
+    clientY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
 
   const redrawAll = useCallback(() => {
     if (stageCanvasRef.current) {
@@ -168,42 +184,94 @@ export function SharedPaperBoardCanvas({
         activeStrokeRef.current
       );
     }
-    if (zoomCanvasRef.current) {
-      drawAnnotationsOnCanvas(
-        zoomCanvasRef.current,
-        annotations,
-        activeStrokeRef.current
-      );
-    }
   }, [annotations]);
 
   useEffect(() => {
     redrawAll();
-  }, [redrawAll, zoomOpen, rotationDeg]);
+  }, [redrawAll, rotationDeg, zoom]);
 
   useEffect(() => {
-    const observers: ResizeObserver[] = [];
-    [stageCanvasRef.current, zoomCanvasRef.current].forEach((el) => {
-      if (!el) return;
-      const obs = new ResizeObserver(() => redrawAll());
-      obs.observe(el);
-      observers.push(obs);
-    });
-    return () => observers.forEach((o) => o.disconnect());
-  }, [redrawAll, zoomOpen]);
+    const el = stageCanvasRef.current;
+    if (!el) return;
+    const obs = new ResizeObserver(() => redrawAll());
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [redrawAll]);
+
+  function applyZoom(next: number) {
+    const clamped = Math.min(
+      MAX_ZOOM,
+      Math.max(MIN_ZOOM, Math.round(next * 100) / 100)
+    );
+    setZoom(clamped);
+    if (clamped <= 1) {
+      setPan({ x: 0, y: 0 });
+    }
+  }
+
+  function handleResetView() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  function handleWheelZoom(e: React.WheelEvent<HTMLDivElement>) {
+    if (!e.ctrlKey && tool !== "pan" && zoom <= 1) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+    applyZoom(zoom + delta);
+  }
 
   function getNormalizedPoint(
     e: React.PointerEvent<HTMLCanvasElement>
   ): { x: number; y: number } {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    return { x, y };
+    const u = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const v = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+
+    if (rotationDeg === 90) return { x: v, y: 1 - u };
+    if (rotationDeg === 180) return { x: 1 - u, y: 1 - v };
+    if (rotationDeg === 270) return { x: 1 - v, y: u };
+    return { x: u, y: v };
   }
 
-  function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!isTeacher || tool === "view") return;
+  function handleStagePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (tool !== "pan" && e.button !== 1) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsPanning(true);
+    panStartRef.current = {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+  }
 
+  function handleStagePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panStartRef.current) return;
+    const dx = e.clientX - panStartRef.current.clientX;
+    const dy = e.clientY - panStartRef.current.clientY;
+    setPan({
+      x: panStartRef.current.origX + dx,
+      y: panStartRef.current.origY + dy,
+    });
+  }
+
+  function handleStagePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panStartRef.current) return;
+    panStartRef.current = null;
+    setIsPanning(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!isTeacher || tool === "pan" || e.button === 1) return;
+
+    e.stopPropagation();
     const pt = getNormalizedPoint(e);
 
     if (tool === "text") {
@@ -225,7 +293,7 @@ export function SharedPaperBoardCanvas({
     redrawAll();
   }
 
-  function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+  function handleCanvasPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!isDrawingRef.current || !activeStrokeRef.current) return;
     if (activeStrokeRef.current.kind !== "stroke") return;
 
@@ -234,7 +302,7 @@ export function SharedPaperBoardCanvas({
     redrawAll();
   }
 
-  function handlePointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
+  function handleCanvasPointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
     if (!isDrawingRef.current || !activeStrokeRef.current) return;
     isDrawingRef.current = false;
     try {
@@ -279,212 +347,163 @@ export function SharedPaperBoardCanvas({
     onChangeAnnotations([]);
   }
 
-  const renderPaperStage = (isFullscreen: boolean) => (
-    <div
-      className={`relative flex items-center justify-center w-full overflow-auto rounded-2xl bg-slate-950/90 border border-emerald-700/50 p-2 sm:p-3 ${
-        isFullscreen
-          ? "h-[82vh] max-w-4xl mx-auto"
-          : "min-h-[460px] sm:min-h-[580px] max-h-[74vh]"
-      }`}
-    >
-      {imageUrl ? (
-        <div
-          className="relative inline-block shadow-2xl rounded-lg overflow-hidden bg-white transition-transform duration-200"
-          style={{
-            transform: rotationDeg ? `rotate(${rotationDeg}deg)` : undefined,
-          }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageUrl}
-            alt={caption}
-            onLoad={redrawAll}
-            draggable={false}
-            className={`block w-auto max-w-full object-contain select-none ${
-              isFullscreen
-                ? "max-h-[78vh]"
-                : "max-h-[440px] sm:max-h-[560px] lg:max-h-[620px]"
-            }`}
-          />
-
-          <canvas
-            ref={isFullscreen ? zoomCanvasRef : stageCanvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            className={`absolute inset-0 w-full h-full touch-none ${
-              isTeacher && tool !== "view"
-                ? tool === "text"
-                  ? "cursor-text"
-                  : "cursor-crosshair"
-                : "pointer-events-none"
-            }`}
-          />
-
-          {isTeacher && pendingTextPos && !isFullscreen ? (
-            <form
-              onSubmit={handleCommitText}
-              style={{
-                left: `${Math.min(72, Math.max(4, pendingTextPos.x * 100))}%`,
-                top: `${Math.min(82, Math.max(4, pendingTextPos.y * 100))}%`,
-              }}
-              className="absolute z-20 bg-white rounded-xl shadow-xl border-2 border-indigo-500 p-2 flex items-center gap-1.5 min-w-[200px]"
-            >
-              <input
-                type="text"
-                autoFocus
-                value={pendingTextValue}
-                onChange={(e) => setPendingTextValue(e.target.value)}
-                placeholder="Nhập ghi chú..."
-                className="flex-1 text-xs text-slate-900 px-2 py-1 rounded border border-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold cursor-pointer"
-              >
-                Gắn
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingTextPos(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </form>
-          ) : null}
-        </div>
-      ) : (
-        <span className="text-xs text-slate-400 py-16">
-          Đang tải tờ bài làm...
-        </span>
-      )}
-    </div>
-  );
-
   return (
     <div className="space-y-3">
-      {/* Teacher Annotation Toolbar */}
+      {/* Toolbar: Teacher Drawing Tools + Inline Zoom & Pan */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-emerald-800/60 px-3 py-2">
-        {isTeacher ? (
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isTeacher ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setTool("pen")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  tool === "pen"
+                    ? "bg-rose-500 text-white shadow-xs"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                }`}
+                title="Viết / khoanh trực tiếp lên ảnh"
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                <span>Bút viết</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTool("highlighter")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  tool === "highlighter"
+                    ? "bg-amber-400 text-slate-950 shadow-xs"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                }`}
+                title="Đánh dấu nổi bật (Highlight)"
+              >
+                <Highlighter className="w-3.5 h-3.5" />
+                <span>Dạ quang</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTool("text")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  tool === "text"
+                    ? "bg-indigo-500 text-white shadow-xs"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                }`}
+                title="Chạm vào ảnh để ghi chú chữ"
+              >
+                <Type className="w-3.5 h-3.5" />
+                <span>Ghi chú chữ</span>
+              </button>
+            </>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => setTool("pan")}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              tool === "pan"
+                ? "bg-emerald-500 text-slate-950 shadow-xs"
+                : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+            }`}
+            title="Chế độ kéo (Pan) để di chuyển ảnh khi phóng to"
+          >
+            <Hand className="w-3.5 h-3.5" />
+            <span>Kéo ảnh (Pan)</span>
+          </button>
+
+          {isTeacher ? (
+            <>
+              <span className="h-4 w-px bg-slate-700 mx-0.5" />
+
+              {/* Color Palette */}
+              <div className="flex items-center gap-1">
+                {COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setColor(c.value)}
+                    title={c.label}
+                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                      color === c.value
+                        ? "border-white scale-110 ring-2 ring-emerald-400"
+                        : "border-slate-600"
+                    }`}
+                    style={{ backgroundColor: c.value }}
+                  />
+                ))}
+              </div>
+
+              <span className="h-4 w-px bg-slate-700 mx-0.5" />
+
+              {/* Stroke Width */}
+              <select
+                value={strokeWidth}
+                onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                className="rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 px-2 py-1 focus:outline-none"
+                title="Độ dày nét bút"
+              >
+                <option value={2}>Nét mảnh</option>
+                <option value={3}>Nét vừa</option>
+                <option value={6}>Nét đậm</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={annotations.length === 0}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold cursor-pointer"
+                title="Hoàn tác nét vừa vẽ"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleClear}
+                disabled={annotations.length === 0}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 disabled:opacity-40 text-rose-200 text-xs font-semibold cursor-pointer"
+                title="Xóa toàn bộ nét vẽ trên ảnh"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : null}
+        </div>
+
+        {/* Inline Zoom & Rotate Controls (directly on board, no new tab) */}
+        <div className="flex items-center gap-1.5">
+          <div className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 overflow-hidden">
             <button
               type="button"
-              onClick={() => setTool("pen")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                tool === "pen"
-                  ? "bg-rose-500 text-white shadow-xs"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              }`}
-              title="Viết / khoanh trực tiếp lên ảnh"
+              onClick={() => applyZoom(zoom - ZOOM_STEP)}
+              disabled={zoom <= MIN_ZOOM}
+              className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+              title="Thu nhỏ ảnh"
             >
-              <PenTool className="w-3.5 h-3.5" />
-              <span>Bút viết</span>
+              <ZoomOut className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
-              onClick={() => setTool("highlighter")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                tool === "highlighter"
-                  ? "bg-amber-400 text-slate-950 shadow-xs"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              }`}
-              title="Đánh dấu nổi bật (Highlight)"
+              onClick={handleResetView}
+              className="px-2 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-slate-800 min-w-[48px] text-center cursor-pointer"
+              title="Đặt lại 100% & căn giữa"
             >
-              <Highlighter className="w-3.5 h-3.5" />
-              <span>Dạ quang</span>
+              {Math.round(zoom * 100)}%
             </button>
 
             <button
               type="button"
-              onClick={() => setTool("text")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                tool === "text"
-                  ? "bg-indigo-500 text-white shadow-xs"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              }`}
-              title="Chạm vào ảnh để ghi chú chữ"
+              onClick={() => applyZoom(zoom + ZOOM_STEP)}
+              disabled={zoom >= MAX_ZOOM}
+              className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+              title="Phóng to trực tiếp trên bảng"
             >
-              <Type className="w-3.5 h-3.5" />
-              <span>Ghi chú chữ</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setTool("view")}
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                tool === "view"
-                  ? "bg-slate-600 text-white"
-                  : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-              }`}
-              title="Chế độ chỉ xem"
-            >
-              <MousePointer className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="h-4 w-px bg-slate-700 mx-0.5" />
-
-            {/* Color Palette */}
-            <div className="flex items-center gap-1">
-              {COLOR_OPTIONS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setColor(c.value)}
-                  title={c.label}
-                  className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
-                    color === c.value
-                      ? "border-white scale-110 ring-2 ring-emerald-400"
-                      : "border-slate-600"
-                  }`}
-                  style={{ backgroundColor: c.value }}
-                />
-              ))}
-            </div>
-
-            <span className="h-4 w-px bg-slate-700 mx-0.5" />
-
-            {/* Stroke Width */}
-            <select
-              value={strokeWidth}
-              onChange={(e) => setStrokeWidth(Number(e.target.value))}
-              className="rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 px-2 py-1 focus:outline-none"
-              title="Độ dày nét bút"
-            >
-              <option value={2}>Nét mảnh</option>
-              <option value={3}>Nét vừa</option>
-              <option value={6}>Nét đậm</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={annotations.length === 0}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold cursor-pointer"
-              title="Hoàn tác nét vừa vẽ"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClear}
-              disabled={annotations.length === 0}
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 disabled:opacity-40 text-rose-200 text-xs font-semibold cursor-pointer"
-              title="Xóa toàn bộ nét vẽ trên ảnh"
-            >
-              <Eraser className="w-3.5 h-3.5" />
+              <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
-        ) : (
-          <span className="text-[11px] font-semibold text-emerald-300">
-            📄 Đang hiển thị tờ bài làm (Giáo viên có thể viết/ghi chú trực tiếp lên ảnh)
-          </span>
-        )}
 
-        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setRotationDeg((d) => (d + 90) % 360)}
@@ -494,37 +513,102 @@ export function SharedPaperBoardCanvas({
             <RotateCw className="w-3.5 h-3.5" />
             <span>Xoay</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setZoomOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700/80 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
-          >
-            <Maximize2 className="w-3.5 h-3.5" />
-            <span>Phóng to</span>
-          </button>
         </div>
       </div>
 
-      {renderPaperStage(false)}
+      {/* Portrait Paper Board Stage with Inline Zoom & Pan */}
+      <div
+        onWheel={handleWheelZoom}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerUp}
+        onPointerCancel={handleStagePointerUp}
+        className={`relative flex items-center justify-center w-full overflow-hidden rounded-2xl bg-slate-950/90 border border-emerald-700/50 p-2 sm:p-3 min-h-[460px] sm:min-h-[580px] max-h-[74vh] select-none ${
+          tool === "pan"
+            ? isPanning
+              ? "cursor-grabbing"
+              : "cursor-grab"
+            : ""
+        }`}
+      >
+        {imageUrl ? (
+          <div
+            className="relative inline-block shadow-2xl rounded-lg overflow-hidden bg-white origin-center"
+            style={{
+              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotationDeg}deg)`,
+              transition: isPanning ? "none" : "transform 140ms ease-out",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageUrl}
+              alt={caption}
+              onLoad={redrawAll}
+              draggable={false}
+              className="block w-auto max-w-full object-contain select-none max-h-[440px] sm:max-h-[560px] lg:max-h-[620px]"
+            />
 
-      {/* Fullscreen Zoom Modal with live annotations */}
-      {zoomOpen ? (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col p-4">
-          <div className="flex items-center justify-between max-w-4xl w-full mx-auto pb-3">
-            <p className="text-sm font-bold text-white truncate">{caption}</p>
-            <button
-              type="button"
-              onClick={() => setZoomOpen(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-              Đóng
-            </button>
+            <canvas
+              ref={stageCanvasRef}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
+              className={`absolute inset-0 w-full h-full touch-none ${
+                tool === "pan" || !isTeacher
+                  ? "pointer-events-none"
+                  : tool === "text"
+                    ? "cursor-text"
+                    : "cursor-crosshair"
+              }`}
+            />
+
+            {isTeacher && pendingTextPos ? (
+              <form
+                onSubmit={handleCommitText}
+                style={{
+                  left: `${Math.min(72, Math.max(4, pendingTextPos.x * 100))}%`,
+                  top: `${Math.min(82, Math.max(4, pendingTextPos.y * 100))}%`,
+                }}
+                className="absolute z-20 bg-white rounded-xl shadow-xl border-2 border-indigo-500 p-2 flex items-center gap-1.5 min-w-[200px]"
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  value={pendingTextValue}
+                  onChange={(e) => setPendingTextValue(e.target.value)}
+                  placeholder="Nhập ghi chú..."
+                  className="flex-1 text-xs text-slate-900 px-2 py-1 rounded border border-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Gắn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingTextPos(null)}
+                  className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : null}
           </div>
-          {renderPaperStage(true)}
+        ) : (
+          <span className="text-xs text-slate-400 py-16">
+            Đang tải tờ bài làm...
+          </span>
+        )}
+
+        {/* Subtle zoom/pan hint badge */}
+        <div className="pointer-events-none absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/70 text-[10px] text-slate-300">
+          {tool === "pan"
+            ? "Đang ở chế độ Kéo ảnh (Pan) • Kéo chuột để di chuyển, cuộn chuột để phóng to/thu nhỏ"
+            : "Giữ Ctrl + cuộn chuột hoặc bấm + / - để phóng to trực tiếp trên bảng"}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }
