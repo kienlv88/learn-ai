@@ -202,7 +202,6 @@ export function ClassroomSimulationStage({
   const [liveStroke, setLiveStroke] = useState<BoardAnnotationItem | null>(
     null
   );
-  const [teacherCommentDraft, setTeacherCommentDraft] = useState("");
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareCaption, setShareCaption] = useState("");
   const [shareFile, setShareFile] = useState<File | null>(null);
@@ -973,8 +972,6 @@ export function ClassroomSimulationStage({
 
     if (workId) {
       setSpotlight(null);
-      const found = sharedWorks.find((w) => w.id === workId);
-      setTeacherCommentDraft(found?.teacher_comment ?? "");
     }
 
     simChannelRef.current?.send({
@@ -1068,26 +1065,6 @@ export function ClassroomSimulationStage({
       event: "board-viewport",
       payload: { viewport },
     });
-  }
-
-  async function handleSaveTeacherWorkComment(workId: string) {
-    const comment = teacherCommentDraft.trim();
-    setSharedWorks((prev) =>
-      prev.map((w) =>
-        w.id === workId ? { ...w, teacher_comment: comment } : w
-      )
-    );
-    await supabase
-      .from("classroom_shared_works")
-      .update({ teacher_comment: comment })
-      .eq("id", workId);
-
-    simChannelRef.current?.send({
-      type: "broadcast",
-      event: "shared-work-comment",
-      payload: { workId, comment },
-    });
-    showToast("Đã gắn nhận xét của Giáo viên lên bài làm trên bảng!");
   }
 
   async function handleChangeWorkAnnotations(
@@ -1251,7 +1228,7 @@ export function ClassroomSimulationStage({
           } flex flex-col gap-2.5 min-h-0`}
         >
           {/* Interactive Smartboard */}
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[4px] border-amber-800/80 shadow-2xl p-3.5 sm:p-4 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto">
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[4px] border-amber-800/80 shadow-2xl p-3.5 sm:p-4 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
@@ -1310,89 +1287,22 @@ export function ClassroomSimulationStage({
 
           {/* Board Mode A: Projecting a Portrait Paper Photo with Teacher Annotations */}
           {pinnedWork ? (
-            <div className="py-2 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start flex-1 min-h-0">
-              <div className={isTeacher ? "lg:col-span-8" : "lg:col-span-12"}>
-                <SharedPaperBoardCanvas
-                  imageUrl={pinnedWork.imageUrl}
-                  caption={pinnedWork.caption}
-                  annotations={pinnedWork.annotations ?? []}
-                  isTeacher={isTeacher}
-                  syncedViewport={syncedViewport}
-                  liveStroke={liveStroke}
-                  onChangeAnnotations={(next) =>
-                    handleChangeWorkAnnotations(pinnedWork.id, next)
-                  }
-                  onLiveStroke={(stroke) =>
-                    handleTeacherLiveStroke(pinnedWork.id, stroke)
-                  }
-                  onChangeViewport={handleTeacherViewportChange}
-                />
-              </div>
-
-              {isTeacher ? (
-                <div className="lg:col-span-4 space-y-3">
-                <div>
-                  <span className="px-2.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[11px] font-bold">
-                    Đang chiếu bài làm của {pinnedWork.author_name}
-                  </span>
-                  <p className="text-sm sm:text-base font-semibold text-white mt-1.5">
-                    {pinnedWork.caption}
-                  </p>
-                  <p className="text-[11px] text-emerald-200/80 mt-1">
-                    Ảnh chia sẻ sẽ tự động được xóa sạch khi Giáo viên bấm Kết
-                    thúc lớp học.
-                  </p>
-                </div>
-
-                {pinnedWork.teacher_comment ? (
-                  <div className="rounded-xl bg-emerald-900/50 border border-emerald-600/50 p-3 text-xs text-emerald-100">
-                    <strong className="text-amber-300 block mb-0.5">
-                      Nhận xét của Giáo viên:
-                    </strong>
-                    {pinnedWork.teacher_comment}
-                  </div>
-                ) : null}
-
-                {isTeacher ? (
-                  <div className="space-y-2 pt-1">
-                    <input
-                      type="text"
-                      value={teacherCommentDraft}
-                      onChange={(e) => setTeacherCommentDraft(e.target.value)}
-                      placeholder="Ghi nhận xét trực tiếp lên bài làm..."
-                      className="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"
-                    />
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleSaveTeacherWorkComment(pinnedWork.id)
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Gắn nhận xét lên bảng
-                      </button>
-
-                      {pinnedWork.author_role === "student" ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = roster.find(
-                              (s) => s.id === pinnedWork.author_id
-                            );
-                            if (target) handleGiveStar(target);
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer"
-                        >
-                          <Star className="w-3.5 h-3.5 fill-slate-950" />
-                          Khen +1 Sao
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-              ) : null}
+            <div className="py-2 flex-1 min-h-0">
+              <SharedPaperBoardCanvas
+                imageUrl={pinnedWork.imageUrl}
+                caption={pinnedWork.caption}
+                annotations={pinnedWork.annotations ?? []}
+                isTeacher={isTeacher}
+                syncedViewport={syncedViewport}
+                liveStroke={liveStroke}
+                onChangeAnnotations={(next) =>
+                  handleChangeWorkAnnotations(pinnedWork.id, next)
+                }
+                onLiveStroke={(stroke) =>
+                  handleTeacherLiveStroke(pinnedWork.id, stroke)
+                }
+                onChangeViewport={handleTeacherViewportChange}
+              />
             </div>
           ) : spotlight ? (
             /* Board Mode B: Student Q&A Spotlight */
@@ -1614,7 +1524,7 @@ export function ClassroomSimulationStage({
       {/* =================================================================== */}
       {/* CLASSROOM FLOOR: COMPACT SEATING GRID & INTERACTIVE DESK CLICK      */}
       {/* =================================================================== */}
-      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 space-y-3 flex-1 min-h-0 flex flex-col overflow-y-auto">
+      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 space-y-3 flex-1 min-h-0 flex flex-col overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-white">
@@ -2149,7 +2059,7 @@ export function ClassroomSimulationStage({
         );
 
         return (
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-3 lg:max-h-[44%] min-h-0 flex flex-col overflow-y-auto">
+          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-3 lg:max-h-[44%] min-h-0 flex flex-col overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
