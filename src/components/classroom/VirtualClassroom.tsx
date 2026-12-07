@@ -322,11 +322,11 @@ function VideoTile({
     <div
       className={`relative rounded-2xl overflow-hidden bg-slate-900 border ${
         screenSharing
-          ? "border-amber-400 ring-2 ring-amber-400/30"
+          ? "border-amber-400 ring-2 ring-amber-400/30 w-full h-[calc(100vh-11rem)] min-h-[540px]"
           : role === "teacher"
-            ? "border-indigo-500/60"
-            : "border-slate-700"
-      } aspect-video flex items-center justify-center shadow-lg`}
+            ? "border-indigo-500/60 aspect-video"
+            : "border-slate-700 aspect-video"
+      } flex items-center justify-center shadow-lg`}
     >
       <video
         ref={videoRef}
@@ -1513,9 +1513,7 @@ export function VirtualClassroom({
             return (
               <div
                 className={`mb-4 ${
-                  isSharing
-                    ? "max-w-5xl mx-auto w-full"
-                    : "max-w-xs ml-auto w-full"
+                  isSharing ? "w-full" : "max-w-xs ml-auto w-full"
                 }`}
               >
                 <VideoTile

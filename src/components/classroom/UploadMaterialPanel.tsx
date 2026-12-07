@@ -313,7 +313,7 @@ export function UploadMaterialPanel({ classId }: { classId: string }) {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Đường dẫn URL (YouTube, Google Drive, OneDrive, Jitsi Recording...)
+              Đường dẫn URL (YouTube, Google Drive, OneDrive...)
             </label>
             <input
               name="file_url"
