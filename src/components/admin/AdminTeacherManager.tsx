@@ -593,14 +593,19 @@ export function AdminTeacherManager({
                       <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold whitespace-nowrap">
                         Giáo viên
                       </span>
-                      {t.has_api_key ? (
+                      {effectiveHasKey || hasServerEnvKey ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold whitespace-nowrap">
                           <Sparkles className="w-3 h-3" />
-                          Đã cấu hình Gemini Key
+                          Dùng API chung Trung tâm
+                        </span>
+                      ) : t.has_api_key ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold whitespace-nowrap">
+                          <Sparkles className="w-3 h-3" />
+                          Dùng API Key cũ
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold whitespace-nowrap">
-                          Chưa cài API Key riêng
+                          Chờ Admin cấu hình API
                         </span>
                       )}
                     </div>
