@@ -398,17 +398,6 @@ function VideoTile({
   );
 }
 
-declare global {
-  interface Window {
-    JitsiMeetExternalAPI?: new (
-      domain: string,
-      options: Record<string, unknown>
-    ) => {
-      dispose: () => void;
-    };
-  }
-}
-
 function RemoteAudioSink({ stream }: { stream: MediaStream | null }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
@@ -444,7 +433,6 @@ export function VirtualClassroom({
   classId,
   classNameTitle,
   classCode,
-  roomKey,
   teacherInfo,
   roster,
   initialAttendance,
@@ -469,10 +457,6 @@ export function VirtualClassroom({
   const peerId = useMemo(() => crypto.randomUUID(), []);
   const supabase = useMemo(() => createClient(), []);
 
-  const [engineMode, setEngineMode] = useState<
-    "simulation" | "webrtc" | "jitsi"
-  >("simulation");
-  const isWebRtcActive = engineMode !== "jitsi";
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
 
   // Local media controls state
@@ -529,9 +513,6 @@ export function VirtualClassroom({
   const recordedChunksRef = useRef<BlobPart[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const recordStreamCleanupRef = useRef<(() => void) | null>(null);
-
-  // Jitsi container ref
-  const jitsiContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Scroll chat to bottom
   useEffect(() => {
@@ -679,8 +660,6 @@ export function VirtualClassroom({
 
   // Initialize WebRTC + Supabase Realtime Room
   useEffect(() => {
-    if (!isWebRtcActive) return;
-
     let cancelled = false;
 
     async function initRoom() {
@@ -940,72 +919,12 @@ export function VirtualClassroom({
     classId,
     closePeerConnection,
     isTeacher,
-    isWebRtcActive,
     getOrCreatePeerConnection,
     peerId,
     profile.full_name,
     profile.id,
     profile.role,
     supabase,
-  ]);
-
-  // Jitsi Meet API mode loader
-  useEffect(() => {
-    if (engineMode !== "jitsi") return;
-
-    let apiInstance: { dispose: () => void } | null = null;
-    let cancelled = false;
-
-    const mountJitsi = () => {
-      if (
-        cancelled ||
-        !jitsiContainerRef.current ||
-        !window.JitsiMeetExternalAPI
-      ) {
-        return;
-      }
-      jitsiContainerRef.current.innerHTML = "";
-      apiInstance = new window.JitsiMeetExternalAPI("meet.jit.si", {
-        roomName: `LearnAI_${classCode}_${roomKey}`,
-        parentNode: jitsiContainerRef.current,
-        width: "100%",
-        height: "100%",
-        userInfo: {
-          displayName: `${profile.full_name} (${
-            isTeacher ? "Giáo viên" : "Học sinh"
-          })`,
-          email: profile.email,
-        },
-        configOverwrite: {
-          prejoinPageEnabled: false,
-          startWithAudioMuted: !isTeacher,
-          startWithVideoMuted: !isTeacher,
-          disableDeepLinking: true,
-        },
-      });
-    };
-
-    if (window.JitsiMeetExternalAPI) {
-      mountJitsi();
-    } else {
-      const script = document.createElement("script");
-      script.src = "https://meet.jit.si/external_api.js";
-      script.async = true;
-      script.onload = mountJitsi;
-      document.body.appendChild(script);
-    }
-
-    return () => {
-      cancelled = true;
-      apiInstance?.dispose();
-    };
-  }, [
-    classCode,
-    engineMode,
-    isTeacher,
-    profile.email,
-    profile.full_name,
-    roomKey,
   ]);
 
   // Toggle Microphone (students may only toggle ON when permitted by teacher)
@@ -1531,43 +1450,6 @@ export function VirtualClassroom({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Engine Mode Switcher */}
-          <div className="inline-flex rounded-xl bg-slate-800 p-1 border border-slate-700 shrink-0">
-            <button
-              type="button"
-              onClick={() => setEngineMode("simulation")}
-              className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                engineMode === "simulation"
-                  ? "bg-emerald-600 text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Mô phỏng Lớp học
-            </button>
-            <button
-              type="button"
-              onClick={() => setEngineMode("webrtc")}
-              className={`px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                engineMode === "webrtc"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Video WebRTC
-            </button>
-            <button
-              type="button"
-              onClick={() => setEngineMode("jitsi")}
-              className={`hidden sm:inline-block px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
-                engineMode === "jitsi"
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Jitsi Meet
-            </button>
-          </div>
-
           {isTeacher ? (
             <button
               type="button"
@@ -1605,135 +1487,75 @@ export function VirtualClassroom({
       {/* Main Stage + Chat Sidebar */}
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col p-4 overflow-y-auto">
-          {engineMode === "simulation" ? (
-            <>
-              {/* Keep remote WebRTC voice audio playing in Classroom Simulation mode */}
-              {peerList.map((peer) => (
-                <RemoteAudioSink
-                  key={peer.peerId}
-                  stream={remoteStreams[peer.peerId]?.stream ?? null}
-                />
-              ))}
+          {/* Keep remote WebRTC voice audio playing in Classroom Simulation mode */}
+          {peerList.map((peer) => (
+            <RemoteAudioSink
+              key={peer.peerId}
+              stream={remoteStreams[peer.peerId]?.stream ?? null}
+            />
+          ))}
 
-              {/* Show Teacher's Camera or Shared Screen (with Teacher camera shrunk in corner) */}
-              {(() => {
-                const remoteTeacher = peerList.find((p) => p.role === "teacher");
-                const showTeacherStage = isTeacher
-                  ? camOn || screenSharing
-                  : Boolean(
-                      remoteTeacher &&
-                        (remoteTeacher.camOn || remoteTeacher.screenSharing)
-                    );
-                if (!showTeacherStage) return null;
-
-                const isSharing = isTeacher
-                  ? screenSharing
-                  : Boolean(remoteTeacher?.screenSharing);
-
-                return (
-                  <div
-                    className={`mb-4 ${
-                      isSharing
-                        ? "max-w-5xl mx-auto w-full"
-                        : "max-w-xs ml-auto w-full"
-                    }`}
-                  >
-                    <VideoTile
-                      stream={
-                        isTeacher
-                          ? localStream
-                          : (remoteStreams[remoteTeacher!.peerId]?.stream ?? null)
-                      }
-                      muted={isTeacher}
-                      fullName={
-                        isTeacher
-                          ? profile.full_name
-                          : (remoteTeacher?.fullName ?? teacherInfo.full_name)
-                      }
-                      role="teacher"
-                      isSelf={isTeacher}
-                      micOn={isTeacher ? micOn : Boolean(remoteTeacher?.micOn)}
-                      camOn={isTeacher ? camOn : Boolean(remoteTeacher?.camOn)}
-                      screenSharing={isSharing}
-                    />
-                  </div>
+          {/* Show Teacher's Camera or Shared Screen (with Teacher camera shrunk in corner) */}
+          {(() => {
+            const remoteTeacher = peerList.find((p) => p.role === "teacher");
+            const showTeacherStage = isTeacher
+              ? camOn || screenSharing
+              : Boolean(
+                  remoteTeacher &&
+                    (remoteTeacher.camOn || remoteTeacher.screenSharing)
                 );
-              })()}
+            if (!showTeacherStage) return null;
 
-              <ClassroomSimulationStage
-                classId={classId}
-                classNameTitle={classNameTitle}
-                teacherInfo={teacherInfo}
-                profile={profile}
-                roster={roster}
-                webrtcOnlineUserIds={peerList.map((p) => p.userId)}
-                webrtcMicOnUserIds={peerList
-                  .filter((p) => p.micOn)
-                  .map((p) => p.userId)}
-                initialAttendance={initialAttendance}
-                initialSharedWorks={initialSharedWorks}
-                micOn={micOn}
-                onEnableMic={handleEnableMic}
-                onDisableMic={handleRevokeMic}
-              />
-            </>
-          ) : engineMode === "webrtc" ? (
-            <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full gap-4">
-              {/* Keep remote WebRTC voice audio playing for all participants (students have no camera tile) */}
-              {peerList.map((peer) => (
-                <RemoteAudioSink
-                  key={peer.peerId}
-                  stream={remoteStreams[peer.peerId]?.stream ?? null}
-                />
-              ))}
+            const isSharing = isTeacher
+              ? screenSharing
+              : Boolean(remoteTeacher?.screenSharing);
 
-              {/* Only show Teacher's Camera / Shared Screen (no student camera tiles) */}
-              {isTeacher ? (
+            return (
+              <div
+                className={`mb-4 ${
+                  isSharing
+                    ? "max-w-5xl mx-auto w-full"
+                    : "max-w-xs ml-auto w-full"
+                }`}
+              >
                 <VideoTile
-                  stream={localStream}
-                  muted
-                  fullName={profile.full_name}
+                  stream={
+                    isTeacher
+                      ? localStream
+                      : (remoteStreams[remoteTeacher!.peerId]?.stream ?? null)
+                  }
+                  muted={isTeacher}
+                  fullName={
+                    isTeacher
+                      ? profile.full_name
+                      : (remoteTeacher?.fullName ?? teacherInfo.full_name)
+                  }
                   role="teacher"
-                  isSelf
-                  micOn={micOn}
-                  camOn={camOn}
-                  screenSharing={screenSharing}
+                  isSelf={isTeacher}
+                  micOn={isTeacher ? micOn : Boolean(remoteTeacher?.micOn)}
+                  camOn={isTeacher ? camOn : Boolean(remoteTeacher?.camOn)}
+                  screenSharing={isSharing}
                 />
-              ) : (() => {
-                const remoteTeachers = peerList.filter(
-                  (p) => p.role === "teacher"
-                );
-                if (remoteTeachers.length === 0) {
-                  return (
-                    <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-12 text-center space-y-2">
-                      <VideoOff className="w-8 h-8 text-slate-500 mx-auto" />
-                      <p className="text-sm font-semibold text-slate-300">
-                        Đang chờ Giáo viên ({teacherInfo.full_name}) bật Camera hoặc chia sẻ màn hình...
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Khung hình lớp học chỉ hiển thị Camera của Giáo viên.
-                      </p>
-                    </div>
-                  );
-                }
-                return remoteTeachers.map((teacherPeer) => (
-                  <VideoTile
-                    key={teacherPeer.peerId}
-                    stream={remoteStreams[teacherPeer.peerId]?.stream ?? null}
-                    fullName={teacherPeer.fullName}
-                    role="teacher"
-                    micOn={teacherPeer.micOn}
-                    camOn={teacherPeer.camOn}
-                    screenSharing={teacherPeer.screenSharing}
-                  />
-                ));
-              })()}
-            </div>
-          ) : (
-            <div className="flex-1 rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 min-h-[480px]">
-              <div ref={jitsiContainerRef} className="w-full h-full min-h-[480px]" />
-            </div>
-          )}
+              </div>
+            );
+          })()}
+
+          <ClassroomSimulationStage
+            classId={classId}
+            classNameTitle={classNameTitle}
+            teacherInfo={teacherInfo}
+            profile={profile}
+            roster={roster}
+            webrtcOnlineUserIds={peerList.map((p) => p.userId)}
+            webrtcMicOnUserIds={peerList
+              .filter((p) => p.micOn)
+              .map((p) => p.userId)}
+            initialAttendance={initialAttendance}
+            initialSharedWorks={initialSharedWorks}
+            micOn={micOn}
+            onEnableMic={handleEnableMic}
+            onDisableMic={handleRevokeMic}
+          />
         </div>
 
         {/* In-Class Chat Drawer */}
@@ -1825,9 +1647,7 @@ export function VirtualClassroom({
 
       {/* Bottom Controls Bar */}
       <footer className="h-20 px-4 border-t border-slate-800 bg-slate-900/95 flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap">
-        {isWebRtcActive ? (
-          <>
-            <button
+        <button
               type="button"
               onClick={handleToggleMic}
               disabled={!isTeacher && !micPermittedByTeacher}
@@ -1899,8 +1719,6 @@ export function VirtualClassroom({
                 {screenSharing ? "Dừng chia sẻ" : "Chia sẻ màn hình"}
               </span>
             </button>
-          </>
-        ) : null}
 
         {isTeacher ? (
           isRecording ? (
@@ -2083,7 +1901,7 @@ export function VirtualClassroom({
 
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Đường dẫn bản ghi (Google Drive, YouTube, Jitsi Recording...)
+                Đường dẫn bản ghi (Google Drive, YouTube...)
               </label>
               <input
                 type="url"
