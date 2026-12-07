@@ -136,6 +136,105 @@ function createSyntheticVideoTrack(
   };
 }
 
+function createScreenWithCameraPipTrack(
+  displayStream: MediaStream,
+  cameraTrack: MediaStreamTrack | null
+): { track: MediaStreamTrack; cleanup: () => void } {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const ctx = canvas.getContext("2d");
+
+  const screenVideo = document.createElement("video");
+  screenVideo.srcObject = displayStream;
+  screenVideo.muted = true;
+  screenVideo.playsInline = true;
+  screenVideo.play().catch(() => {});
+
+  const camVideo = document.createElement("video");
+  if (cameraTrack && cameraTrack.readyState === "live") {
+    camVideo.srcObject = new MediaStream([cameraTrack]);
+    camVideo.muted = true;
+    camVideo.playsInline = true;
+    camVideo.play().catch(() => {});
+  }
+
+  const drawFrame = () => {
+    if (!ctx) return;
+
+    const sw = screenVideo.videoWidth || 1280;
+    const sh = screenVideo.videoHeight || 720;
+    if (sw > 0 && sh > 0) {
+      const targetW = Math.min(1920, sw);
+      const targetH = Math.round((targetW * sh) / sw);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    }
+
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (screenVideo.readyState >= 2) {
+      ctx.drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
+    }
+
+    // Shrink teacher's camera into the bottom-right corner of the shared screen
+    if (
+      cameraTrack &&
+      cameraTrack.enabled &&
+      cameraTrack.readyState === "live" &&
+      camVideo.readyState >= 2
+    ) {
+      const pipW = Math.max(180, Math.round(canvas.width * 0.2));
+      const pipH = Math.round((pipW * 9) / 16);
+      const margin = Math.max(14, Math.round(canvas.width * 0.015));
+      const x = canvas.width - pipW - margin;
+      const y = canvas.height - pipH - margin;
+      const radius = 12;
+
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.roundRect(x, y, pipW, pipH, radius);
+      ctx.fillStyle = "#020617";
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, pipW, pipH, radius);
+      ctx.clip();
+      ctx.drawImage(camVideo, x, y, pipW, pipH);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, pipW, pipH, radius);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  const intervalId = window.setInterval(drawFrame, 33);
+  const outStream = canvas.captureStream(30);
+  const track = outStream.getVideoTracks()[0];
+
+  return {
+    track,
+    cleanup: () => {
+      window.clearInterval(intervalId);
+      screenVideo.srcObject = null;
+      camVideo.srcObject = null;
+      track.stop();
+    },
+  };
+}
+
 function createSilentAudioTrack(): {
   track: MediaStreamTrack;
   cleanup: () => void;
@@ -406,6 +505,7 @@ export function VirtualClassroom({
   const localStreamRef = useRef<MediaStream | null>(null);
   const cameraTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
+  const screenPipCleanupRef = useRef<(() => void) | null>(null);
   const syntheticCleanupRef = useRef<(() => void)[]>([]);
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const makingOfferRef = useRef<Map<string, boolean>>(new Map());
@@ -798,6 +898,10 @@ export function VirtualClassroom({
       setRemoteStreams({});
       setPeers({});
 
+      if (screenPipCleanupRef.current) {
+        screenPipCleanupRef.current();
+        screenPipCleanupRef.current = null;
+      }
       if (screenStreamRef.current) {
         screenStreamRef.current.getTracks().forEach((t) => t.stop());
         screenStreamRef.current = null;
@@ -1051,10 +1155,15 @@ export function VirtualClassroom({
     });
   }
 
-  // Toggle Screen Share
+  // Toggle Screen Share (Teacher camera automatically shrinks into corner of shared screen)
   const stopScreenShare = useCallback(async () => {
     const stream = localStreamRef.current;
     if (!stream) return;
+
+    if (screenPipCleanupRef.current) {
+      screenPipCleanupRef.current();
+      screenPipCleanupRef.current = null;
+    }
 
     if (screenStreamRef.current) {
       screenStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -1096,21 +1205,31 @@ export function VirtualClassroom({
         video: true,
         audio: false,
       });
-      const screenTrack = displayStream.getVideoTracks()[0];
-      if (!screenTrack || !localStreamRef.current) return;
+      const rawScreenTrack = displayStream.getVideoTracks()[0];
+      if (!rawScreenTrack || !localStreamRef.current) return;
 
       screenStreamRef.current = displayStream;
-      screenTrack.onended = () => {
+      rawScreenTrack.onended = () => {
         stopScreenShare();
       };
 
+      let outgoingTrack: MediaStreamTrack = rawScreenTrack;
+      if (isTeacher) {
+        const pip = createScreenWithCameraPipTrack(
+          displayStream,
+          cameraTrackRef.current
+        );
+        screenPipCleanupRef.current = pip.cleanup;
+        outgoingTrack = pip.track;
+      }
+
       const stream = localStreamRef.current;
       stream.getVideoTracks().forEach((t) => stream.removeTrack(t));
-      stream.addTrack(screenTrack);
+      stream.addTrack(outgoingTrack);
 
       pcsRef.current.forEach((pc) => {
         const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-        sender?.replaceTrack(screenTrack).catch(() => {});
+        sender?.replaceTrack(outgoingTrack).catch(() => {});
       });
 
       setScreenSharing(true);
@@ -1133,6 +1252,10 @@ export function VirtualClassroom({
       let captureStream: MediaStream;
       let ownsDisplayTracks = false;
 
+      if (screenPipCleanupRef.current) {
+        screenPipCleanupRef.current();
+        screenPipCleanupRef.current = null;
+      }
       if (screenStreamRef.current) {
         captureStream = new MediaStream([
           ...screenStreamRef.current.getVideoTracks(),
@@ -1466,6 +1589,51 @@ export function VirtualClassroom({
                 />
               ))}
 
+              {/* Show Teacher's Camera or Shared Screen (with Teacher camera shrunk in corner) */}
+              {(() => {
+                const remoteTeacher = peerList.find((p) => p.role === "teacher");
+                const showTeacherStage = isTeacher
+                  ? camOn || screenSharing
+                  : Boolean(
+                      remoteTeacher &&
+                        (remoteTeacher.camOn || remoteTeacher.screenSharing)
+                    );
+                if (!showTeacherStage) return null;
+
+                const isSharing = isTeacher
+                  ? screenSharing
+                  : Boolean(remoteTeacher?.screenSharing);
+
+                return (
+                  <div
+                    className={`mb-4 ${
+                      isSharing
+                        ? "max-w-5xl mx-auto w-full"
+                        : "max-w-xs ml-auto w-full"
+                    }`}
+                  >
+                    <VideoTile
+                      stream={
+                        isTeacher
+                          ? localStream
+                          : (remoteStreams[remoteTeacher!.peerId]?.stream ?? null)
+                      }
+                      muted={isTeacher}
+                      fullName={
+                        isTeacher
+                          ? profile.full_name
+                          : (remoteTeacher?.fullName ?? teacherInfo.full_name)
+                      }
+                      role="teacher"
+                      isSelf={isTeacher}
+                      micOn={isTeacher ? micOn : Boolean(remoteTeacher?.micOn)}
+                      camOn={isTeacher ? camOn : Boolean(remoteTeacher?.camOn)}
+                      screenSharing={isSharing}
+                    />
+                  </div>
+                );
+              })()}
+
               <ClassroomSimulationStage
                 classId={classId}
                 classNameTitle={classNameTitle}
@@ -1484,39 +1652,56 @@ export function VirtualClassroom({
               />
             </>
           ) : engineMode === "webrtc" ? (
-            <div
-              className={`flex-1 grid gap-4 auto-rows-fr items-center ${
-                totalParticipants === 1
-                  ? "grid-cols-1 max-w-4xl mx-auto w-full"
-                  : totalParticipants === 2
-                    ? "grid-cols-1 lg:grid-cols-2"
-                    : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-              }`}
-            >
-              {/* Self Tile */}
-              <VideoTile
-                stream={localStream}
-                muted
-                fullName={profile.full_name}
-                role={profile.role}
-                isSelf
-                micOn={micOn}
-                camOn={camOn}
-                screenSharing={screenSharing}
-              />
-
-              {/* Remote Participants */}
+            <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full gap-4">
+              {/* Keep remote WebRTC voice audio playing for all participants (students have no camera tile) */}
               {peerList.map((peer) => (
-                <VideoTile
+                <RemoteAudioSink
                   key={peer.peerId}
                   stream={remoteStreams[peer.peerId]?.stream ?? null}
-                  fullName={peer.fullName}
-                  role={peer.role}
-                  micOn={peer.micOn}
-                  camOn={peer.camOn}
-                  screenSharing={peer.screenSharing}
                 />
               ))}
+
+              {/* Only show Teacher's Camera / Shared Screen (no student camera tiles) */}
+              {isTeacher ? (
+                <VideoTile
+                  stream={localStream}
+                  muted
+                  fullName={profile.full_name}
+                  role="teacher"
+                  isSelf
+                  micOn={micOn}
+                  camOn={camOn}
+                  screenSharing={screenSharing}
+                />
+              ) : (() => {
+                const remoteTeachers = peerList.filter(
+                  (p) => p.role === "teacher"
+                );
+                if (remoteTeachers.length === 0) {
+                  return (
+                    <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-12 text-center space-y-2">
+                      <VideoOff className="w-8 h-8 text-slate-500 mx-auto" />
+                      <p className="text-sm font-semibold text-slate-300">
+                        Đang chờ Giáo viên ({teacherInfo.full_name}) bật Camera hoặc chia sẻ màn hình...
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Khung hình lớp học chỉ hiển thị Camera của Giáo viên.
+                      </p>
+                    </div>
+                  );
+                }
+                return remoteTeachers.map((teacherPeer) => (
+                  <VideoTile
+                    key={teacherPeer.peerId}
+                    stream={remoteStreams[teacherPeer.peerId]?.stream ?? null}
+                    fullName={teacherPeer.fullName}
+                    role="teacher"
+                    micOn={teacherPeer.micOn}
+                    camOn={teacherPeer.camOn}
+                    screenSharing={teacherPeer.screenSharing}
+                  />
+                ));
+              })()}
             </div>
           ) : (
             <div className="flex-1 rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 min-h-[480px]">
