@@ -65,6 +65,14 @@ const ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun1.l.google.com:19302" },
 ];
 
+const VOICE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+  sampleRate: 48000,
+};
+
 function createSyntheticVideoTrack(
   fullName: string,
   role: UserRole
@@ -295,9 +303,22 @@ function RemoteAudioSink({ stream }: { stream: MediaStream | null }) {
     if (el.srcObject !== stream) {
       el.srcObject = stream;
     }
-    if (stream) {
+    if (!stream) return;
+
+    const tryPlay = () => {
       el.play().catch(() => {});
-    }
+    };
+
+    el.play().catch(() => {
+      // Retry playback on the next user gesture if browser autoplay policy blocked it
+      window.addEventListener("pointerdown", tryPlay, { once: true });
+      window.addEventListener("keydown", tryPlay, { once: true });
+    });
+
+    return () => {
+      window.removeEventListener("pointerdown", tryPlay);
+      window.removeEventListener("keydown", tryPlay);
+    };
   }, [stream]);
   return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
 }
@@ -339,10 +360,12 @@ export function VirtualClassroom({
 
   // Local media controls state
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const [micOn, setMicOn] = useState(true);
+  const [micOn, setMicOn] = useState(isTeacher);
+  const [micPermittedByTeacher, setMicPermittedByTeacher] = useState(isTeacher);
   const [camOn, setCamOn] = useState(true);
   const [screenSharing, setScreenSharing] = useState(false);
   const [usingSyntheticVideo, setUsingSyntheticVideo] = useState(false);
+  const usingSyntheticAudioRef = useRef(false);
 
   // Presence & remote streams
   const [peers, setPeers] = useState<Record<string, PeerPresence>>({});
@@ -546,24 +569,25 @@ export function VirtualClassroom({
       let videoTrack: MediaStreamTrack | null = null;
       let audioTrack: MediaStreamTrack | null = null;
       let initialCamOn = true;
-      let initialMicOn = true;
+      let initialMicOn = isTeacher;
       let syntheticVideo = false;
+      let syntheticAudio = false;
 
-      // Step 1: Try camera + mic
+      // Step 1: Try camera + voice-optimized mic
       try {
         const media = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: true,
+          audio: VOICE_AUDIO_CONSTRAINTS,
         });
         videoTrack = media.getVideoTracks()[0] ?? null;
         audioTrack = media.getAudioTracks()[0] ?? null;
         cameraTrackRef.current = videoTrack;
       } catch {
-        // Step 2: Camera busy or absent -> try audio-only
+        // Step 2: Camera busy or absent -> try voice-optimized audio-only
         try {
           const audioOnly = await navigator.mediaDevices.getUserMedia({
             video: false,
-            audio: true,
+            audio: VOICE_AUDIO_CONSTRAINTS,
           });
           audioTrack = audioOnly.getAudioTracks()[0] ?? null;
           setMediaNotice(
@@ -598,8 +622,15 @@ export function VirtualClassroom({
         audioTrack = silent.track;
         syntheticCleanupRef.current.push(silent.cleanup);
         initialMicOn = false;
+        syntheticAudio = true;
+      } else {
+        if ("contentHint" in audioTrack) {
+          audioTrack.contentHint = "speech";
+        }
+        audioTrack.enabled = initialMicOn;
       }
 
+      usingSyntheticAudioRef.current = syntheticAudio;
       const combinedStream = new MediaStream([videoTrack, audioTrack]);
       localStreamRef.current = combinedStream;
       setLocalStream(combinedStream);
@@ -774,6 +805,7 @@ export function VirtualClassroom({
   }, [
     classId,
     closePeerConnection,
+    isTeacher,
     isWebRtcActive,
     getOrCreatePeerConnection,
     peerId,
@@ -841,40 +873,72 @@ export function VirtualClassroom({
     roomKey,
   ]);
 
-  // Toggle Microphone
+  // Toggle Microphone (students may only toggle ON when permitted by teacher)
   async function handleToggleMic() {
+    if (!isTeacher && !micPermittedByTeacher) {
+      return;
+    }
+
     const stream = localStreamRef.current;
     if (!stream) return;
-    const audioTrack = stream.getAudioTracks()[0];
-    if (!audioTrack) return;
 
     const nextMic = !micOn;
-    audioTrack.enabled = nextMic;
-    setMicOn(nextMic);
+    if (nextMic) {
+      await handleEnableMic();
+      return;
+    }
+
+    const audioTrack = stream.getAudioTracks()[0];
+    if (audioTrack) {
+      audioTrack.enabled = false;
+    }
+    setMicOn(false);
     await broadcastPresenceState({
-      micOn: nextMic,
+      micOn: false,
       camOn,
       screenSharing,
     });
   }
 
-  // Automatically enable student's Microphone when invited to answer on Spotlight
+  // Automatically enable Microphone when teacher permits / invites student to answer
   async function handleEnableMic() {
+    setMicPermittedByTeacher(true);
     const stream = localStreamRef.current;
     if (!stream) return;
 
     let audioTrack = stream.getAudioTracks()[0];
-    if (!audioTrack && typeof navigator !== "undefined" && navigator.mediaDevices) {
+    if (
+      (!audioTrack || usingSyntheticAudioRef.current) &&
+      typeof navigator !== "undefined" &&
+      navigator.mediaDevices
+    ) {
       try {
         const audioMedia = await navigator.mediaDevices.getUserMedia({
-          audio: true,
+          audio: VOICE_AUDIO_CONSTRAINTS,
         });
         const acquired = audioMedia.getAudioTracks()[0];
         if (acquired) {
+          if ("contentHint" in acquired) {
+            acquired.contentHint = "speech";
+          }
+          const oldAudio = stream.getAudioTracks()[0];
+          if (oldAudio) {
+            stream.removeTrack(oldAudio);
+            oldAudio.stop();
+          }
           stream.addTrack(acquired);
           audioTrack = acquired;
+          usingSyntheticAudioRef.current = false;
+
           pcsRef.current.forEach((pc) => {
-            pc.addTrack(acquired, stream);
+            const audioSender = pc
+              .getSenders()
+              .find((s) => s.track?.kind === "audio");
+            if (audioSender) {
+              audioSender.replaceTrack(acquired).catch(() => {});
+            } else {
+              pc.addTrack(acquired, stream);
+            }
           });
         }
       } catch {
@@ -882,12 +946,31 @@ export function VirtualClassroom({
       }
     }
 
-    if (audioTrack) {
+    if (audioTrack && !usingSyntheticAudioRef.current) {
       audioTrack.enabled = true;
+      setMicOn(true);
+      await broadcastPresenceState({
+        micOn: true,
+        camOn,
+        screenSharing,
+      });
+    } else {
+      setMicOn(false);
     }
-    setMicOn(true);
+  }
+
+  // Revoke student mic permission & mute immediately when teacher ends turn or locks mic
+  async function handleRevokeMic() {
+    if (isTeacher) return;
+    setMicPermittedByTeacher(false);
+    const stream = localStreamRef.current;
+    const audioTrack = stream?.getAudioTracks()[0];
+    if (audioTrack) {
+      audioTrack.enabled = false;
+    }
+    setMicOn(false);
     await broadcastPresenceState({
-      micOn: true,
+      micOn: false,
       camOn,
       screenSharing,
     });
@@ -1377,6 +1460,7 @@ export function VirtualClassroom({
                 initialSharedWorks={initialSharedWorks}
                 micOn={micOn}
                 onEnableMic={handleEnableMic}
+                onDisableMic={handleRevokeMic}
               />
             </>
           ) : engineMode === "webrtc" ? (
@@ -1515,10 +1599,20 @@ export function VirtualClassroom({
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                micOn
-                  ? "bg-slate-800 hover:bg-slate-700 text-white"
-                  : "bg-red-600 hover:bg-red-700 text-white"
+              disabled={!isTeacher && !micPermittedByTeacher}
+              title={
+                !isTeacher && !micPermittedByTeacher
+                  ? "Chỉ Giáo viên mới có quyền cho phép bật Mic của học sinh"
+                  : micOn
+                    ? "Tắt Mic"
+                    : "Bật Mic"
+              }
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition ${
+                !isTeacher && !micPermittedByTeacher
+                  ? "bg-slate-800/80 text-slate-400 border border-slate-700 cursor-not-allowed opacity-80"
+                  : micOn
+                    ? "bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+                    : "bg-red-600 hover:bg-red-700 text-white cursor-pointer"
               }`}
             >
               {micOn ? (
@@ -1527,7 +1621,11 @@ export function VirtualClassroom({
                 <MicOff className="w-4 h-4" />
               )}
               <span className="hidden sm:inline">
-                {micOn ? "Tắt Mic" : "Bật Mic"}
+                {!isTeacher && !micPermittedByTeacher
+                  ? "Chờ GV mở Mic"
+                  : micOn
+                    ? "Tắt Mic"
+                    : "Bật Mic"}
               </span>
             </button>
 

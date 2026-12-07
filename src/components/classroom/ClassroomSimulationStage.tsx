@@ -13,6 +13,7 @@ import {
   Loader2,
   MessageSquareQuote,
   Mic,
+  MicOff,
   MonitorPlay,
   Send,
   Shuffle,
@@ -93,6 +94,7 @@ export function ClassroomSimulationStage({
   initialSharedWorks,
   micOn,
   onEnableMic,
+  onDisableMic,
 }: {
   classId: string;
   classNameTitle: string;
@@ -104,6 +106,7 @@ export function ClassroomSimulationStage({
   initialSharedWorks: SharedWorkItem[];
   micOn: boolean;
   onEnableMic: () => void;
+  onDisableMic?: () => void;
 }) {
   const isTeacher = profile.role === "teacher";
   const supabase = useMemo(() => createClient(), []);
@@ -167,10 +170,18 @@ export function ClassroomSimulationStage({
   const webcamStreamRef = useRef<MediaStream | null>(null);
   const shareInputRef = useRef<HTMLInputElement | null>(null);
   const onEnableMicRef = useRef(onEnableMic);
+  const onDisableMicRef = useRef(onDisableMic);
+  const [permittedMicMap, setPermittedMicMap] = useState<
+    Record<string, boolean>
+  >({});
 
   useEffect(() => {
     onEnableMicRef.current = onEnableMic;
   }, [onEnableMic]);
+
+  useEffect(() => {
+    onDisableMicRef.current = onDisableMic;
+  }, [onDisableMic]);
 
   const onlineSet = useMemo(
     () =>
@@ -255,11 +266,48 @@ export function ClassroomSimulationStage({
       setSpotlight(next);
       if (next) {
         setPinnedWorkId(null);
+        setPermittedMicMap((prev) => ({ ...prev, [next.studentId]: true }));
         if (next.studentId === profile.id) {
           onEnableMicRef.current();
           showToast(
             `🎤 Giáo viên vừa mời bạn trả lời — Mic đã được tự động bật để bạn phát biểu!`
           );
+        }
+      } else {
+        setPermittedMicMap({});
+        if (!isTeacher) {
+          onDisableMicRef.current?.();
+        }
+      }
+    });
+
+    channel.on("broadcast", { event: "mic-permission" }, ({ payload }) => {
+      const targetId = String(payload?.studentId ?? "");
+      const allowed = Boolean(payload?.allowed);
+      if (!targetId) return;
+
+      if (targetId === "ALL") {
+        setPermittedMicMap({});
+        if (!isTeacher) {
+          if (allowed) {
+            onEnableMicRef.current();
+            showToast("🎤 Giáo viên đã cho phép bạn bật Mic!");
+          } else {
+            onDisableMicRef.current?.();
+            showToast("🔇 Giáo viên đã tắt & khóa Mic cả lớp.");
+          }
+        }
+        return;
+      }
+
+      setPermittedMicMap((prev) => ({ ...prev, [targetId]: allowed }));
+      if (!isTeacher && targetId === profile.id) {
+        if (allowed) {
+          onEnableMicRef.current();
+          showToast("🎤 Giáo viên đã cho phép bạn bật Mic để phát biểu!");
+        } else {
+          onDisableMicRef.current?.();
+          showToast("🔇 Giáo viên đã tắt quyền bật Mic của bạn.");
         }
       }
     });
@@ -593,11 +641,41 @@ export function ClassroomSimulationStage({
 
   function handleClearSpotlight() {
     setSpotlight(null);
+    setPermittedMicMap({});
     simChannelRef.current?.send({
       type: "broadcast",
       event: "spotlight-update",
       payload: { spotlight: null },
     });
+  }
+
+  function handleToggleStudentMicPermission(
+    student: RosterStudent,
+    allowed: boolean
+  ) {
+    if (!isTeacher) return;
+    setPermittedMicMap((prev) => ({ ...prev, [student.id]: allowed }));
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "mic-permission",
+      payload: { studentId: student.id, allowed },
+    });
+    showToast(
+      allowed
+        ? `🎤 Đã cho phép & bật Mic cho ${student.full_name}.`
+        : `🔇 Đã tắt & khóa Mic của ${student.full_name}.`
+    );
+  }
+
+  function handleMuteAllStudents() {
+    if (!isTeacher) return;
+    setPermittedMicMap({});
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "mic-permission",
+      payload: { studentId: "ALL", allowed: false },
+    });
+    showToast("🔇 Đã tắt & khóa Mic toàn bộ học sinh trong lớp.");
   }
 
   function handleStudentSubmitBoardAnswer(e: React.FormEvent) {
@@ -1375,6 +1453,16 @@ export function ClassroomSimulationStage({
 
               <button
                 type="button"
+                onClick={handleMuteAllStudents}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-rose-100 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
+                title="Tắt & khóa Mic của tất cả học sinh"
+              >
+                <MicOff className="w-3.5 h-3.5" />
+                Tắt Mic cả lớp
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShareModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
               >
@@ -1756,6 +1844,33 @@ export function ClassroomSimulationStage({
                       >
                         <Star className="w-4 h-4 fill-slate-950" />
                         Tặng +1 Sao
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleStudentMicPermission(
+                            selectedSeatStudent,
+                            !permittedMicMap[selectedSeatStudent.id]
+                          )
+                        }
+                        className={`col-span-2 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer ${
+                          permittedMicMap[selectedSeatStudent.id]
+                            ? "bg-rose-600/90 hover:bg-rose-600 text-white"
+                            : "bg-emerald-600/90 hover:bg-emerald-600 text-white"
+                        }`}
+                      >
+                        {permittedMicMap[selectedSeatStudent.id] ? (
+                          <>
+                            <MicOff className="w-4 h-4" />
+                            Tắt & Khóa Mic của học sinh này
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="w-4 h-4" />
+                            Cho phép & Bật Mic cho học sinh này
+                          </>
+                        )}
                       </button>
                     </div>
 
