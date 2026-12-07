@@ -446,73 +446,71 @@ export function SharedPaperBoardCanvas({
   }
 
   return (
-    <div className="space-y-3">
-      {/* Toolbar: Teacher Drawing Tools + Inline Zoom & Pan */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-emerald-800/60 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <div className="space-y-1.5">
+      {/* Compact Single-Row Toolbar: Teacher Drawing Tools + Inline Zoom & Pan */}
+      <div className="flex items-center justify-between gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-slate-950/80 border border-emerald-800/60 px-2 py-1">
+        <div className="flex items-center gap-1 shrink-0">
           {isTeacher ? (
             <>
               <button
                 type="button"
                 onClick={() => setTool("pen")}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
                   tool === "pen"
                     ? "bg-rose-500 text-white shadow-xs"
                     : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                 }`}
                 title="Viết / khoanh trực tiếp lên ảnh"
               >
-                <PenTool className="w-3.5 h-3.5" />
-                <span>Bút viết</span>
+                <PenTool className="w-3 h-3" />
+                <span>Viết</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setTool("highlighter")}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
                   tool === "highlighter"
                     ? "bg-amber-400 text-slate-950 shadow-xs"
                     : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                 }`}
                 title="Đánh dấu nổi bật (Highlight)"
               >
-                <Highlighter className="w-3.5 h-3.5" />
+                <Highlighter className="w-3 h-3" />
                 <span>Dạ quang</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setTool("text")}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
                   tool === "text"
                     ? "bg-indigo-500 text-white shadow-xs"
                     : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                 }`}
                 title="Chạm vào ảnh để ghi chú chữ"
               >
-                <Type className="w-3.5 h-3.5" />
-                <span>Ghi chú chữ</span>
+                <Type className="w-3 h-3" />
+                <span>Chữ</span>
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={() => setFollowTeacher((f) => !f)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
                 followTeacher
                   ? "bg-emerald-500/20 border border-emerald-400/50 text-emerald-200"
                   : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700"
               }`}
             >
               <Radio
-                className={`w-3.5 h-3.5 ${
+                className={`w-3 h-3 ${
                   followTeacher ? "text-emerald-400 animate-pulse" : ""
                 }`}
               />
               <span>
-                {followTeacher
-                  ? "Đang đồng bộ theo Giáo viên"
-                  : "Bấm để theo dõi lại Giáo viên"}
+                {followTeacher ? "Đồng bộ theo GV" : "Theo dõi lại GV"}
               </span>
             </button>
           )}
@@ -520,20 +518,20 @@ export function SharedPaperBoardCanvas({
           <button
             type="button"
             onClick={() => setTool("pan")}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
               tool === "pan"
                 ? "bg-emerald-500 text-slate-950 shadow-xs"
                 : "bg-slate-800 text-slate-200 hover:bg-slate-700"
             }`}
             title="Chế độ kéo (Pan) để di chuyển ảnh khi phóng to"
           >
-            <Hand className="w-3.5 h-3.5" />
-            <span>Kéo ảnh (Pan)</span>
+            <Hand className="w-3 h-3" />
+            <span>Kéo</span>
           </button>
 
           {isTeacher ? (
             <>
-              <span className="h-4 w-px bg-slate-700 mx-0.5" />
+              <span className="h-3.5 w-px bg-slate-700 mx-0.5" />
 
               {/* Color Palette */}
               <div className="flex items-center gap-1">
@@ -543,9 +541,9 @@ export function SharedPaperBoardCanvas({
                     type="button"
                     onClick={() => setColor(c.value)}
                     title={c.label}
-                    className={`w-5 h-5 rounded-full border-2 transition cursor-pointer ${
+                    className={`w-4 h-4 rounded-full border transition cursor-pointer ${
                       color === c.value
-                        ? "border-white scale-110 ring-2 ring-emerald-400"
+                        ? "border-white scale-110 ring-1 ring-emerald-400"
                         : "border-slate-600"
                     }`}
                     style={{ backgroundColor: c.value }}
@@ -553,60 +551,60 @@ export function SharedPaperBoardCanvas({
                 ))}
               </div>
 
-              <span className="h-4 w-px bg-slate-700 mx-0.5" />
+              <span className="h-3.5 w-px bg-slate-700 mx-0.5" />
 
               {/* Stroke Width */}
               <select
                 value={strokeWidth}
                 onChange={(e) => setStrokeWidth(Number(e.target.value))}
-                className="rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-200 px-2 py-1 focus:outline-none"
+                className="rounded-md bg-slate-800 border border-slate-700 text-[10px] text-slate-200 px-1.5 py-0.5 focus:outline-none"
                 title="Độ dày nét bút"
               >
-                <option value={2}>Nét mảnh</option>
-                <option value={3}>Nét vừa</option>
-                <option value={6}>Nét đậm</option>
+                <option value={2}>Mảnh</option>
+                <option value={3}>Vừa</option>
+                <option value={6}>Đậm</option>
               </select>
 
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={annotations.length === 0}
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center px-1.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 cursor-pointer"
                 title="Hoàn tác nét vừa vẽ"
               >
-                <Undo2 className="w-3.5 h-3.5" />
+                <Undo2 className="w-3 h-3" />
               </button>
 
               <button
                 type="button"
                 onClick={handleClear}
                 disabled={annotations.length === 0}
-                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-900/60 hover:bg-rose-800 disabled:opacity-40 text-rose-200 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center px-1.5 py-1 rounded-md bg-rose-900/60 hover:bg-rose-800 disabled:opacity-40 text-rose-200 cursor-pointer"
                 title="Xóa toàn bộ nét vẽ trên ảnh"
               >
-                <Eraser className="w-3.5 h-3.5" />
+                <Eraser className="w-3 h-3" />
               </button>
             </>
           ) : null}
         </div>
 
-        {/* Inline Zoom & Rotate Controls (directly on board, no new tab) */}
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 overflow-hidden">
+        {/* Inline Zoom & Rotate Controls */}
+        <div className="flex items-center gap-1 shrink-0">
+          <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700 overflow-hidden">
             <button
               type="button"
               onClick={() => applyZoom(effectiveZoom - ZOOM_STEP)}
               disabled={effectiveZoom <= MIN_ZOOM}
-              className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+              className="px-1.5 py-1 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
               title="Thu nhỏ ảnh"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <ZoomOut className="w-3 h-3" />
             </button>
 
             <button
               type="button"
               onClick={handleResetView}
-              className="px-2 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-slate-800 min-w-[48px] text-center cursor-pointer"
+              className="px-1.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-slate-800 min-w-[38px] text-center cursor-pointer"
               title={
                 isTeacher
                   ? "Đặt lại 100% & căn giữa"
@@ -620,20 +618,20 @@ export function SharedPaperBoardCanvas({
               type="button"
               onClick={() => applyZoom(effectiveZoom + ZOOM_STEP)}
               disabled={effectiveZoom >= MAX_ZOOM}
-              className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+              className="px-1.5 py-1 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
               title="Phóng to trực tiếp trên bảng"
             >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <ZoomIn className="w-3 h-3" />
             </button>
           </div>
 
           <button
             type="button"
             onClick={handleRotate}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
             title="Xoay tờ giấy 90°"
           >
-            <RotateCw className="w-3.5 h-3.5" />
+            <RotateCw className="w-3 h-3" />
             <span>Xoay</span>
           </button>
         </div>
@@ -646,7 +644,7 @@ export function SharedPaperBoardCanvas({
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
-        className={`relative flex items-center justify-center w-full overflow-hidden rounded-2xl bg-slate-950/90 border border-emerald-700/50 p-2 min-h-[240px] sm:min-h-[300px] lg:h-[calc(100vh-19rem)] max-h-[62vh] select-none ${
+        className={`relative flex items-center justify-center w-full overflow-hidden rounded-xl bg-slate-950/90 border border-emerald-700/50 p-1.5 min-h-[260px] sm:min-h-[340px] lg:h-[calc(100vh-15rem)] max-h-[72vh] select-none ${
           tool === "pan"
             ? isPanning
               ? "cursor-grabbing"
@@ -668,7 +666,7 @@ export function SharedPaperBoardCanvas({
               alt={caption}
               onLoad={redrawAll}
               draggable={false}
-              className="block w-auto max-w-full object-contain select-none max-h-[220px] sm:max-h-[280px] lg:max-h-[calc(100vh-21rem)]"
+              className="block w-auto max-w-full object-contain select-none max-h-[240px] sm:max-h-[320px] lg:max-h-[calc(100vh-16rem)]"
             />
 
             <canvas
@@ -724,15 +722,6 @@ export function SharedPaperBoardCanvas({
             Đang tải tờ bài làm...
           </span>
         )}
-
-        {/* Subtle zoom/pan hint badge */}
-        <div className="pointer-events-none absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/70 text-[10px] text-slate-300">
-          {isTeacher
-            ? "Mọi thao tác phóng to, kéo ảnh & viết/ghi chú đều tự động đồng bộ tới màn hình Học sinh"
-            : followTeacher
-              ? "Đang tự động theo dõi mọi thao tác phóng to, kéo ảnh & viết bài của Giáo viên"
-              : "Đang tự xem độc lập • Bấm 'Đang đồng bộ theo Giáo viên' hoặc nút % để theo dõi lại"}
-        </div>
       </div>
     </div>
   );
