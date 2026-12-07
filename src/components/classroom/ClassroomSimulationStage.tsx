@@ -1245,7 +1245,11 @@ export function ClassroomSimulationStage({
       {/* =================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:flex-1 lg:min-h-0">
         {/* LEFT COLUMN: SMARTBOARD + PODIUM CONTROLS */}
-        <div className="lg:col-span-7 flex flex-col gap-2.5 min-h-0">
+        <div
+          className={`${
+            isTeacher ? "lg:col-span-7" : "lg:col-span-12"
+          } flex flex-col gap-2.5 min-h-0`}
+        >
           {/* Interactive Smartboard */}
           <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[4px] border-amber-800/80 shadow-2xl p-3.5 sm:p-4 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-3">
@@ -1306,8 +1310,8 @@ export function ClassroomSimulationStage({
 
           {/* Board Mode A: Projecting a Portrait Paper Photo with Teacher Annotations */}
           {pinnedWork ? (
-            <div className="py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start flex-1">
-              <div className="lg:col-span-8">
+            <div className="py-2 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start flex-1 min-h-0">
+              <div className={isTeacher ? "lg:col-span-8" : "lg:col-span-12"}>
                 <SharedPaperBoardCanvas
                   imageUrl={pinnedWork.imageUrl}
                   caption={pinnedWork.caption}
@@ -1325,7 +1329,8 @@ export function ClassroomSimulationStage({
                 />
               </div>
 
-              <div className="lg:col-span-4 space-y-3">
+              {isTeacher ? (
+                <div className="lg:col-span-4 space-y-3">
                 <div>
                   <span className="px-2.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[11px] font-bold">
                     Đang chiếu bài làm của {pinnedWork.author_name}
@@ -1387,6 +1392,7 @@ export function ClassroomSimulationStage({
                   </div>
                 ) : null}
               </div>
+              ) : null}
             </div>
           ) : spotlight ? (
             /* Board Mode B: Student Q&A Spotlight */
@@ -1602,7 +1608,8 @@ export function ClassroomSimulationStage({
         </div>
       </div>
 
-        {/* RIGHT COLUMN: SEATING CHART + SHARED PHOTOS */}
+        {/* RIGHT COLUMN (Teacher only): SEATING CHART + SHARED PHOTOS */}
+        {isTeacher ? (
         <div className="lg:col-span-5 flex flex-col gap-2.5 min-h-0">
       {/* =================================================================== */}
       {/* CLASSROOM FLOOR: COMPACT SEATING GRID & INTERACTIVE DESK CLICK      */}
@@ -2341,6 +2348,7 @@ export function ClassroomSimulationStage({
         );
       })()}
         </div>
+        ) : null}
       </div>
 
       {/* =================================================================== */}
