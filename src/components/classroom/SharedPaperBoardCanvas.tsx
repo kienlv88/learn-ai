@@ -6,6 +6,7 @@ import {
   Hand,
   Highlighter,
   PenTool,
+  Radio,
   RotateCw,
   Type,
   Undo2,
@@ -31,6 +32,12 @@ export type BoardAnnotationItem =
       y: number;
       text: string;
     };
+
+export type BoardViewportState = {
+  zoom: number;
+  pan: { x: number; y: number };
+  rotationDeg: number;
+};
 
 type BoardTool = "pan" | "pen" | "highlighter" | "text";
 
@@ -142,13 +149,21 @@ export function SharedPaperBoardCanvas({
   caption,
   annotations,
   isTeacher,
+  syncedViewport,
+  liveStroke,
   onChangeAnnotations,
+  onLiveStroke,
+  onChangeViewport,
 }: {
   imageUrl: string;
   caption: string;
   annotations: BoardAnnotationItem[];
   isTeacher: boolean;
+  syncedViewport?: BoardViewportState | null;
+  liveStroke?: BoardAnnotationItem | null;
   onChangeAnnotations: (next: BoardAnnotationItem[]) => void;
+  onLiveStroke?: (stroke: BoardAnnotationItem | null) => void;
+  onChangeViewport?: (viewport: BoardViewportState) => void;
 }) {
   const [tool, setTool] = useState<BoardTool>(isTeacher ? "pen" : "pan");
   const [color, setColor] = useState<string>("#ef4444");
@@ -159,6 +174,7 @@ export function SharedPaperBoardCanvas({
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [followTeacher, setFollowTeacher] = useState<boolean>(true);
 
   const [pendingTextPos, setPendingTextPos] = useState<{
     x: number;
@@ -169,6 +185,8 @@ export function SharedPaperBoardCanvas({
   const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<BoardAnnotationItem | null>(null);
   const isDrawingRef = useRef(false);
+  const lastViewportEmitRef = useRef<number>(0);
+  const lastStrokeEmitRef = useRef<number>(0);
   const panStartRef = useRef<{
     clientX: number;
     clientY: number;
@@ -176,19 +194,28 @@ export function SharedPaperBoardCanvas({
     origY: number;
   } | null>(null);
 
+  const effectiveZoom =
+    !isTeacher && followTeacher && syncedViewport ? syncedViewport.zoom : zoom;
+  const effectivePan =
+    !isTeacher && followTeacher && syncedViewport ? syncedViewport.pan : pan;
+  const effectiveRotation =
+    !isTeacher && followTeacher && syncedViewport
+      ? syncedViewport.rotationDeg
+      : rotationDeg;
+
   const redrawAll = useCallback(() => {
     if (stageCanvasRef.current) {
       drawAnnotationsOnCanvas(
         stageCanvasRef.current,
         annotations,
-        activeStrokeRef.current
+        isTeacher ? activeStrokeRef.current : (liveStroke ?? null)
       );
     }
-  }, [annotations]);
+  }, [annotations, isTeacher, liveStroke]);
 
   useEffect(() => {
     redrawAll();
-  }, [redrawAll, rotationDeg, zoom]);
+  }, [redrawAll, effectiveRotation, effectiveZoom]);
 
   useEffect(() => {
     const el = stageCanvasRef.current;
@@ -198,27 +225,67 @@ export function SharedPaperBoardCanvas({
     return () => obs.disconnect();
   }, [redrawAll]);
 
+  function emitViewport(
+    next: BoardViewportState,
+    forceImmediate = false
+  ) {
+    if (!isTeacher || !onChangeViewport) return;
+    const now = Date.now();
+    if (!forceImmediate && now - lastViewportEmitRef.current < 55) {
+      return;
+    }
+    lastViewportEmitRef.current = now;
+    onChangeViewport(next);
+  }
+
   function applyZoom(next: number) {
+    if (!isTeacher && followTeacher) setFollowTeacher(false);
     const clamped = Math.min(
       MAX_ZOOM,
       Math.max(MIN_ZOOM, Math.round(next * 100) / 100)
     );
+    const nextPan = clamped <= 1 ? { x: 0, y: 0 } : pan;
     setZoom(clamped);
     if (clamped <= 1) {
       setPan({ x: 0, y: 0 });
     }
+    emitViewport(
+      { zoom: clamped, pan: nextPan, rotationDeg },
+      true
+    );
   }
 
   function handleResetView() {
+    if (!isTeacher) {
+      setFollowTeacher(true);
+      if (syncedViewport) {
+        setZoom(syncedViewport.zoom);
+        setPan(syncedViewport.pan);
+        setRotationDeg(syncedViewport.rotationDeg);
+      } else {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        setRotationDeg(0);
+      }
+      return;
+    }
     setZoom(1);
     setPan({ x: 0, y: 0 });
+    emitViewport({ zoom: 1, pan: { x: 0, y: 0 }, rotationDeg }, true);
+  }
+
+  function handleRotate() {
+    if (!isTeacher && followTeacher) setFollowTeacher(false);
+    const nextRot = (rotationDeg + 90) % 360;
+    setRotationDeg(nextRot);
+    emitViewport({ zoom, pan, rotationDeg: nextRot }, true);
   }
 
   function handleWheelZoom(e: React.WheelEvent<HTMLDivElement>) {
-    if (!e.ctrlKey && tool !== "pan" && zoom <= 1) return;
+    if (!e.ctrlKey && tool !== "pan" && effectiveZoom <= 1) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    applyZoom(zoom + delta);
+    applyZoom(effectiveZoom + delta);
   }
 
   function getNormalizedPoint(
@@ -228,22 +295,26 @@ export function SharedPaperBoardCanvas({
     const u = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const v = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
 
-    if (rotationDeg === 90) return { x: v, y: 1 - u };
-    if (rotationDeg === 180) return { x: 1 - u, y: 1 - v };
-    if (rotationDeg === 270) return { x: 1 - v, y: u };
+    if (effectiveRotation === 90) return { x: v, y: 1 - u };
+    if (effectiveRotation === 180) return { x: 1 - u, y: 1 - v };
+    if (effectiveRotation === 270) return { x: 1 - v, y: u };
     return { x: u, y: v };
   }
 
   function handleStagePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (tool !== "pan" && e.button !== 1) return;
+    if (!isTeacher && followTeacher) {
+      setFollowTeacher(false);
+    }
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsPanning(true);
+    const basePan = !isTeacher && followTeacher && syncedViewport ? syncedViewport.pan : pan;
     panStartRef.current = {
       clientX: e.clientX,
       clientY: e.clientY,
-      origX: pan.x,
-      origY: pan.y,
+      origX: basePan.x,
+      origY: basePan.y,
     };
   }
 
@@ -251,16 +322,19 @@ export function SharedPaperBoardCanvas({
     if (!panStartRef.current) return;
     const dx = e.clientX - panStartRef.current.clientX;
     const dy = e.clientY - panStartRef.current.clientY;
-    setPan({
+    const nextPan = {
       x: panStartRef.current.origX + dx,
       y: panStartRef.current.origY + dy,
-    });
+    };
+    setPan(nextPan);
+    emitViewport({ zoom, pan: nextPan, rotationDeg }, false);
   }
 
   function handleStagePointerUp(e: React.PointerEvent<HTMLDivElement>) {
     if (!panStartRef.current) return;
     panStartRef.current = null;
     setIsPanning(false);
+    emitViewport({ zoom, pan, rotationDeg }, true);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -282,7 +356,7 @@ export function SharedPaperBoardCanvas({
 
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
-    activeStrokeRef.current = {
+    const stroke: BoardAnnotationItem = {
       id: crypto.randomUUID(),
       kind: "stroke",
       color: tool === "highlighter" ? "#facc15" : color,
@@ -290,7 +364,9 @@ export function SharedPaperBoardCanvas({
       opacity: tool === "highlighter" ? 0.42 : 1,
       points: [pt],
     };
+    activeStrokeRef.current = stroke;
     redrawAll();
+    onLiveStroke?.(stroke);
   }
 
   function handleCanvasPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -300,6 +376,15 @@ export function SharedPaperBoardCanvas({
     const pt = getNormalizedPoint(e);
     activeStrokeRef.current.points.push(pt);
     redrawAll();
+
+    const now = Date.now();
+    if (onLiveStroke && now - lastStrokeEmitRef.current >= 55) {
+      lastStrokeEmitRef.current = now;
+      onLiveStroke({
+        ...activeStrokeRef.current,
+        points: [...activeStrokeRef.current.points],
+      });
+    }
   }
 
   function handleCanvasPointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -313,6 +398,7 @@ export function SharedPaperBoardCanvas({
 
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    onLiveStroke?.(null);
     onChangeAnnotations([...annotations, finished]);
   }
 
@@ -396,7 +482,28 @@ export function SharedPaperBoardCanvas({
                 <span>Ghi chú chữ</span>
               </button>
             </>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              onClick={() => setFollowTeacher((f) => !f)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                followTeacher
+                  ? "bg-emerald-500/20 border border-emerald-400/50 text-emerald-200"
+                  : "bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700"
+              }`}
+            >
+              <Radio
+                className={`w-3.5 h-3.5 ${
+                  followTeacher ? "text-emerald-400 animate-pulse" : ""
+                }`}
+              />
+              <span>
+                {followTeacher
+                  ? "Đang đồng bộ theo Giáo viên"
+                  : "Bấm để theo dõi lại Giáo viên"}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -476,8 +583,8 @@ export function SharedPaperBoardCanvas({
           <div className="inline-flex items-center rounded-lg bg-slate-900 border border-slate-700 overflow-hidden">
             <button
               type="button"
-              onClick={() => applyZoom(zoom - ZOOM_STEP)}
-              disabled={zoom <= MIN_ZOOM}
+              onClick={() => applyZoom(effectiveZoom - ZOOM_STEP)}
+              disabled={effectiveZoom <= MIN_ZOOM}
               className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
               title="Thu nhỏ ảnh"
             >
@@ -488,15 +595,19 @@ export function SharedPaperBoardCanvas({
               type="button"
               onClick={handleResetView}
               className="px-2 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-slate-800 min-w-[48px] text-center cursor-pointer"
-              title="Đặt lại 100% & căn giữa"
+              title={
+                isTeacher
+                  ? "Đặt lại 100% & căn giữa"
+                  : "Đồng bộ lại góc nhìn Giáo viên"
+              }
             >
-              {Math.round(zoom * 100)}%
+              {Math.round(effectiveZoom * 100)}%
             </button>
 
             <button
               type="button"
-              onClick={() => applyZoom(zoom + ZOOM_STEP)}
-              disabled={zoom >= MAX_ZOOM}
+              onClick={() => applyZoom(effectiveZoom + ZOOM_STEP)}
+              disabled={effectiveZoom >= MAX_ZOOM}
               className="px-2 py-1.5 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
               title="Phóng to trực tiếp trên bảng"
             >
@@ -506,7 +617,7 @@ export function SharedPaperBoardCanvas({
 
           <button
             type="button"
-            onClick={() => setRotationDeg((d) => (d + 90) % 360)}
+            onClick={handleRotate}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
             title="Xoay tờ giấy 90°"
           >
@@ -535,8 +646,8 @@ export function SharedPaperBoardCanvas({
           <div
             className="relative inline-block shadow-2xl rounded-lg overflow-hidden bg-white origin-center"
             style={{
-              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotationDeg}deg)`,
-              transition: isPanning ? "none" : "transform 140ms ease-out",
+              transform: `translate(${effectivePan.x}px, ${effectivePan.y}px) scale(${effectiveZoom}) rotate(${effectiveRotation}deg)`,
+              transition: isPanning ? "none" : "transform 110ms ease-out",
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -604,9 +715,11 @@ export function SharedPaperBoardCanvas({
 
         {/* Subtle zoom/pan hint badge */}
         <div className="pointer-events-none absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/70 text-[10px] text-slate-300">
-          {tool === "pan"
-            ? "Đang ở chế độ Kéo ảnh (Pan) • Kéo chuột để di chuyển, cuộn chuột để phóng to/thu nhỏ"
-            : "Giữ Ctrl + cuộn chuột hoặc bấm + / - để phóng to trực tiếp trên bảng"}
+          {isTeacher
+            ? "Mọi thao tác phóng to, kéo ảnh & viết/ghi chú đều tự động đồng bộ tới màn hình Học sinh"
+            : followTeacher
+              ? "Đang tự động theo dõi mọi thao tác phóng to, kéo ảnh & viết bài của Giáo viên"
+              : "Đang tự xem độc lập • Bấm 'Đang đồng bộ theo Giáo viên' hoặc nút % để theo dõi lại"}
         </div>
       </div>
     </div>

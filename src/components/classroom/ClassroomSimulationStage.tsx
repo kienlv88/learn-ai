@@ -27,6 +27,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   SharedPaperBoardCanvas,
   type BoardAnnotationItem,
+  type BoardViewportState,
 } from "./SharedPaperBoardCanvas";
 import type { UserProfile, UserRole } from "@/types/database.types";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -54,6 +55,7 @@ export type SharedWorkItem = {
   imageUrl: string;
   is_pinned_on_board: boolean;
   teacher_comment: string;
+  approval_status: "pending" | "approved" | "rejected";
   annotations?: BoardAnnotationItem[];
   created_at: string;
 };
@@ -142,9 +144,16 @@ export function ClassroomSimulationStage({
   const [sharedWorks, setSharedWorks] =
     useState<SharedWorkItem[]>(initialSharedWorks);
   const [pinnedWorkId, setPinnedWorkId] = useState<string | null>(() => {
-    const pinned = initialSharedWorks.find((w) => w.is_pinned_on_board);
+    const pinned = initialSharedWorks.find(
+      (w) => w.is_pinned_on_board && w.approval_status === "approved"
+    );
     return pinned?.id ?? null;
   });
+  const [syncedViewport, setSyncedViewport] =
+    useState<BoardViewportState | null>(null);
+  const [liveStroke, setLiveStroke] = useState<BoardAnnotationItem | null>(
+    null
+  );
   const [teacherCommentDraft, setTeacherCommentDraft] = useState("");
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareCaption, setShareCaption] = useState("");
@@ -250,8 +259,21 @@ export function ClassroomSimulationStage({
     });
 
     channel.on("broadcast", { event: "shared-work-added" }, async ({ payload }) => {
-      const rawWork = payload?.work as Omit<SharedWorkItem, "imageUrl"> | undefined;
+      const rawWork = payload?.work as
+        | (Omit<SharedWorkItem, "imageUrl" | "annotations"> & {
+            annotations?: BoardAnnotationItem[];
+          })
+        | undefined;
       if (!rawWork) return;
+
+      // Students must not see unapproved submissions from other students
+      if (
+        !isTeacher &&
+        rawWork.approval_status !== "approved" &&
+        rawWork.author_id !== profile.id
+      ) {
+        return;
+      }
 
       const { data: signed } = await supabase.storage
         .from("classroom-shares")
@@ -259,6 +281,10 @@ export function ClassroomSimulationStage({
 
       const fullItem: SharedWorkItem = {
         ...rawWork,
+        approval_status: rawWork.approval_status ?? "approved",
+        annotations: Array.isArray(rawWork.annotations)
+          ? rawWork.annotations
+          : [],
         imageUrl: signed?.signedUrl ?? "",
       };
 
@@ -266,15 +292,81 @@ export function ClassroomSimulationStage({
         prev.some((w) => w.id === fullItem.id) ? prev : [fullItem, ...prev]
       );
 
-      if (rawWork.is_pinned_on_board) {
+      if (rawWork.is_pinned_on_board && fullItem.approval_status === "approved") {
         setPinnedWorkId(fullItem.id);
         setSpotlight(null);
       }
 
-      showToast(
-        `📸 ${rawWork.author_name} vừa chia sẻ ảnh bài tập lên lớp!`
-      );
+      if (isTeacher && fullItem.approval_status === "pending") {
+        showToast(
+          `📩 ${rawWork.author_name} vừa gửi ảnh bài làm chờ Thầy/Cô duyệt!`
+        );
+      } else if (fullItem.approval_status === "approved") {
+        showToast(
+          `📸 ${rawWork.author_name} vừa chia sẻ ảnh bài tập lên lớp!`
+        );
+      }
     });
+
+    channel.on(
+      "broadcast",
+      { event: "shared-work-moderated" },
+      async ({ payload }) => {
+        const workId = String(payload?.workId ?? "");
+        const status = payload?.status as
+          | "pending"
+          | "approved"
+          | "rejected"
+          | undefined;
+        const rawWork = payload?.work as
+          | Omit<SharedWorkItem, "imageUrl">
+          | undefined;
+        if (!workId || !status) return;
+
+        if (status === "approved" && rawWork) {
+          const { data: signed } = await supabase.storage
+            .from("classroom-shares")
+            .createSignedUrl(rawWork.storage_path, 60 * 60 * 2);
+
+          const fullItem: SharedWorkItem = {
+            ...rawWork,
+            approval_status: "approved",
+            annotations: Array.isArray(rawWork.annotations)
+              ? rawWork.annotations
+              : [],
+            imageUrl: signed?.signedUrl ?? "",
+          };
+
+          setSharedWorks((prev) => {
+            const exists = prev.some((w) => w.id === workId);
+            if (exists) {
+              return prev.map((w) =>
+                w.id === workId
+                  ? { ...w, ...fullItem, imageUrl: w.imageUrl || fullItem.imageUrl }
+                  : w
+              );
+            }
+            return [fullItem, ...prev];
+          });
+
+          if (rawWork.author_id === profile.id) {
+            showToast("✅ Giáo viên đã duyệt ảnh bài làm của bạn!");
+          }
+        } else {
+          setSharedWorks((prev) =>
+            prev.map((w) =>
+              w.id === workId ? { ...w, approval_status: status } : w
+            )
+          );
+          if (
+            status === "rejected" &&
+            rawWork?.author_id === profile.id
+          ) {
+            showToast("❌ Giáo viên chưa duyệt chiếu ảnh bài làm vừa gửi.");
+          }
+        }
+      }
+    );
 
     channel.on("broadcast", { event: "pin-shared-work" }, ({ payload }) => {
       const workId = (payload?.workId ?? null) as string | null;
@@ -300,9 +392,23 @@ export function ClassroomSimulationStage({
         ? (payload.annotations as BoardAnnotationItem[])
         : [];
       if (!workId) return;
+      setLiveStroke(null);
       setSharedWorks((prev) =>
         prev.map((w) => (w.id === workId ? { ...w, annotations } : w))
       );
+    });
+
+    channel.on("broadcast", { event: "board-annotation-live" }, ({ payload }) => {
+      const workId = String(payload?.workId ?? "");
+      if (!workId) return;
+      const stroke = (payload?.stroke ?? null) as BoardAnnotationItem | null;
+      setLiveStroke(stroke);
+    });
+
+    channel.on("broadcast", { event: "board-viewport" }, ({ payload }) => {
+      const viewport = payload?.viewport as BoardViewportState | undefined;
+      if (!viewport) return;
+      setSyncedViewport(viewport);
     });
 
     channel.subscribe(async (status) => {
@@ -601,6 +707,11 @@ export function ClassroomSimulationStage({
           "vi-VN"
         )})`;
 
+      const shouldPinNow = isTeacher && pinImmediately;
+      const approvalStatus: "pending" | "approved" = isTeacher
+        ? "approved"
+        : "pending";
+
       const { data: inserted, error: dbErr } = await supabase
         .from("classroom_shared_works")
         .insert({
@@ -610,7 +721,8 @@ export function ClassroomSimulationStage({
           author_role: profile.role,
           caption: captionText,
           storage_path: storagePath,
-          is_pinned_on_board: pinImmediately,
+          is_pinned_on_board: shouldPinNow,
+          approval_status: approvalStatus,
         })
         .select("*")
         .single();
@@ -627,6 +739,7 @@ export function ClassroomSimulationStage({
 
       const newWork: SharedWorkItem = {
         ...inserted,
+        approval_status: inserted.approval_status ?? approvalStatus,
         annotations: Array.isArray(inserted.annotations)
           ? (inserted.annotations as unknown as BoardAnnotationItem[])
           : [],
@@ -634,9 +747,15 @@ export function ClassroomSimulationStage({
       };
 
       setSharedWorks((prev) => [newWork, ...prev]);
-      if (pinImmediately) {
+      if (shouldPinNow) {
         setPinnedWorkId(newWork.id);
         setSpotlight(null);
+        const resetVp: BoardViewportState = {
+          zoom: 1,
+          pan: { x: 0, y: 0 },
+          rotationDeg: 0,
+        };
+        setSyncedViewport(resetVp);
       }
 
       simChannelRef.current?.send({
@@ -650,14 +769,27 @@ export function ClassroomSimulationStage({
       setShareFile(null);
       setSharePreview(null);
       setShareCaption("");
-      showToast("Đã chia sẻ ảnh bài tập lên lớp học thành công!");
+      showToast(
+        isTeacher
+          ? "Đã tải ảnh và chiếu lên Bảng lớp thành công!"
+          : "Đã gửi ảnh bài làm tới Giáo viên chờ duyệt chiếu lên bảng!"
+      );
     } finally {
       setUploadingShare(false);
     }
   }
 
   async function handlePinWorkToBoard(workId: string | null) {
+    if (!isTeacher) return;
     setPinnedWorkId(workId);
+    setLiveStroke(null);
+    const resetVp: BoardViewportState = {
+      zoom: 1,
+      pan: { x: 0, y: 0 },
+      rotationDeg: 0,
+    };
+    setSyncedViewport(resetVp);
+
     if (workId) {
       setSpotlight(null);
       const found = sharedWorks.find((w) => w.id === workId);
@@ -669,20 +801,92 @@ export function ClassroomSimulationStage({
       event: "pin-shared-work",
       payload: { workId },
     });
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "board-viewport",
+      payload: { viewport: resetVp },
+    });
 
-    if (isTeacher) {
+    await supabase
+      .from("classroom_shared_works")
+      .update({ is_pinned_on_board: false })
+      .eq("class_id", classId);
+
+    if (workId) {
       await supabase
         .from("classroom_shared_works")
-        .update({ is_pinned_on_board: false })
-        .eq("class_id", classId);
-
-      if (workId) {
-        await supabase
-          .from("classroom_shared_works")
-          .update({ is_pinned_on_board: true })
-          .eq("id", workId);
-      }
+        .update({ is_pinned_on_board: true })
+        .eq("id", workId);
     }
+  }
+
+  async function handleModerateSharedWork(
+    work: SharedWorkItem,
+    status: "approved" | "rejected",
+    pinAfterApprove = false
+  ) {
+    if (!isTeacher) return;
+
+    setSharedWorks((prev) =>
+      prev.map((w) =>
+        w.id === work.id ? { ...w, approval_status: status } : w
+      )
+    );
+
+    await supabase
+      .from("classroom_shared_works")
+      .update({
+        approval_status: status,
+        ...(status === "rejected" ? { is_pinned_on_board: false } : {}),
+      })
+      .eq("id", work.id);
+
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "shared-work-moderated",
+      payload: {
+        workId: work.id,
+        status,
+        work: {
+          ...work,
+          approval_status: status,
+        },
+      },
+    });
+
+    if (status === "approved" && pinAfterApprove) {
+      await handlePinWorkToBoard(work.id);
+      showToast(`Đã duyệt và chiếu bài làm của ${work.author_name} lên bảng!`);
+    } else if (status === "approved") {
+      showToast(`Đã duyệt bài làm của ${work.author_name} vào thư viện lớp.`);
+    } else {
+      if (pinnedWorkId === work.id) {
+        await handlePinWorkToBoard(null);
+      }
+      showToast(`Đã từ chối chiếu bài làm của ${work.author_name}.`);
+    }
+  }
+
+  function handleTeacherLiveStroke(
+    workId: string,
+    stroke: BoardAnnotationItem | null
+  ) {
+    if (!isTeacher) return;
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "board-annotation-live",
+      payload: { workId, stroke },
+    });
+  }
+
+  function handleTeacherViewportChange(viewport: BoardViewportState) {
+    if (!isTeacher) return;
+    setSyncedViewport(viewport);
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "board-viewport",
+      payload: { viewport },
+    });
   }
 
   async function handleSaveTeacherWorkComment(workId: string) {
@@ -926,9 +1130,15 @@ export function ClassroomSimulationStage({
                   caption={pinnedWork.caption}
                   annotations={pinnedWork.annotations ?? []}
                   isTeacher={isTeacher}
+                  syncedViewport={syncedViewport}
+                  liveStroke={liveStroke}
                   onChangeAnnotations={(next) =>
                     handleChangeWorkAnnotations(pinnedWork.id, next)
                   }
+                  onLiveStroke={(stroke) =>
+                    handleTeacherLiveStroke(pinnedWork.id, stroke)
+                  }
+                  onChangeViewport={handleTeacherViewportChange}
                 />
               </div>
 
@@ -1635,89 +1845,217 @@ export function ClassroomSimulationStage({
       ) : null}
 
       {/* =================================================================== */}
-      {/* SHARED STUDENT EXERCISE PHOTOS GALLERY                              */}
+      {/* SHARED STUDENT EXERCISE PHOTOS GALLERY + TEACHER APPROVAL QUEUE     */}
       {/* =================================================================== */}
-      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-              <Camera className="w-4 h-4 text-emerald-400" />
-              Ảnh bài tập đã chụp & chia sẻ trong lớp ({sharedWorks.length})
-            </h3>
-            <p className="text-xs text-slate-400">
-              Học sinh chụp ảnh bài làm trên giấy để Cô giáo chiếu lên Bảng Lớp
-              Thông Minh và chữa bài trực tiếp cho cả lớp.
-            </p>
-          </div>
+      {(() => {
+        const pendingWorks = sharedWorks.filter(
+          (w) => w.approval_status === "pending"
+        );
+        const visibleGalleryWorks = sharedWorks.filter((w) =>
+          isTeacher
+            ? w.approval_status !== "pending"
+            : w.approval_status === "approved" || w.author_id === profile.id
+        );
 
-          <button
-            type="button"
-            onClick={() => setShareModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer"
-          >
-            <ImagePlus className="w-3.5 h-3.5" />
-            Chia sẻ ảnh mới
-          </button>
-        </div>
+        return (
+          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <Camera className="w-4 h-4 text-emerald-400" />
+                  Ảnh bài tập chia sẻ trong lớp ({visibleGalleryWorks.length})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {isTeacher
+                    ? "Ảnh do Học sinh gửi lên sẽ chuyển về đây để Thầy/Cô xem và duyệt trước khi chiếu lên Bảng lớp."
+                    : "Chụp ảnh bài làm trên giấy để gửi Giáo viên xem và duyệt chiếu lên Bảng lớp."}
+                </p>
+              </div>
 
-        {sharedWorks.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
-            Chưa có ảnh bài tập nào được chia sẻ trong tiết học này. Hãy nhấn
-            &ldquo;Chia sẻ ảnh mới&rdquo; để chụp hoặc tải ảnh vở làm bài!
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {sharedWorks.map((work) => {
-              const isPinned = pinnedWorkId === work.id;
-              return (
-                <div
-                  key={work.id}
-                  className={`rounded-xl overflow-hidden border bg-slate-950/70 flex flex-col justify-between ${
-                    isPinned
-                      ? "border-amber-400 ring-2 ring-amber-400/30"
-                      : "border-slate-800 hover:border-slate-600"
-                  }`}
-                >
-                  <div className="aspect-4/3 bg-black relative overflow-hidden">
-                    {work.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={work.imageUrl}
-                        alt={work.caption}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : null}
-                    {isPinned ? (
-                      <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">
-                        Đang chiếu
-                      </span>
-                    ) : null}
-                  </div>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                {isTeacher ? "Tải ảnh chiếu lên bảng" : "Gửi ảnh cho Giáo viên"}
+              </button>
+            </div>
 
-                  <div className="p-2.5 space-y-2">
-                    <div>
-                      <p className="text-xs font-bold text-white truncate">
-                        {work.author_name}
-                      </p>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {work.caption}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handlePinWorkToBoard(work.id)}
-                      className="w-full py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-600 text-white text-[11px] font-semibold transition cursor-pointer"
-                    >
-                      {isTeacher ? "Chiếu lên Bảng lớp" : "Xem trên Bảng"}
-                    </button>
-                  </div>
+            {/* Teacher-only Pending Approval Queue */}
+            {isTeacher && pendingWorks.length > 0 ? (
+              <div className="rounded-2xl border border-amber-500/40 bg-amber-950/25 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-extrabold text-amber-300 flex items-center gap-2">
+                    <BellRing className="w-4 h-4 text-amber-400 animate-pulse" />
+                    Ảnh Học sinh gửi chờ duyệt chiếu lên bảng ({pendingWorks.length})
+                  </span>
                 </div>
-              );
-            })}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {pendingWorks.map((work) => (
+                    <div
+                      key={work.id}
+                      className="rounded-xl border border-amber-500/30 bg-slate-950/85 overflow-hidden flex flex-col justify-between"
+                    >
+                      <div className="aspect-4/3 bg-black relative overflow-hidden">
+                        {work.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={work.imageUrl}
+                            alt={work.caption}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : null}
+                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">
+                          Chờ duyệt
+                        </span>
+                      </div>
+
+                      <div className="p-3 space-y-2.5">
+                        <div>
+                          <p className="text-xs font-bold text-white truncate">
+                            {work.author_name}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {work.caption}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleModerateSharedWork(work, "approved", true)
+                            }
+                            className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Duyệt & Chiếu bảng
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleModerateSharedWork(work, "approved", false)
+                            }
+                            className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                            title="Duyệt lưu thư viện, chưa chiếu ngay"
+                          >
+                            Duyệt
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleModerateSharedWork(work, "rejected", false)
+                            }
+                            className="py-1.5 px-2 rounded-lg bg-rose-900/70 hover:bg-rose-800 text-rose-200 text-[11px] font-semibold cursor-pointer"
+                            title="Không cho phép chiếu"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {visibleGalleryWorks.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                {isTeacher
+                  ? "Chưa có ảnh bài tập nào được duyệt trong tiết học này."
+                  : "Chưa có ảnh bài tập nào được chia sẻ. Hãy nhấn \"Gửi ảnh cho Giáo viên\" để chụp hoặc tải ảnh vở làm bài!"}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {visibleGalleryWorks.map((work) => {
+                  const isPinned = pinnedWorkId === work.id;
+                  return (
+                    <div
+                      key={work.id}
+                      className={`rounded-xl overflow-hidden border bg-slate-950/70 flex flex-col justify-between ${
+                        isPinned
+                          ? "border-amber-400 ring-2 ring-amber-400/30"
+                          : "border-slate-800 hover:border-slate-600"
+                      }`}
+                    >
+                      <div className="aspect-4/3 bg-black relative overflow-hidden">
+                        {work.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={work.imageUrl}
+                            alt={work.caption}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : null}
+                        {isPinned ? (
+                          <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold">
+                            Đang chiếu
+                          </span>
+                        ) : work.approval_status === "pending" ? (
+                          <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-amber-500/90 text-slate-950 text-[10px] font-extrabold">
+                            Chờ GV duyệt
+                          </span>
+                        ) : work.approval_status === "rejected" ? (
+                          <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">
+                            Không duyệt
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="p-2.5 space-y-2">
+                        <div>
+                          <p className="text-xs font-bold text-white truncate">
+                            {work.author_name}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {work.caption}
+                          </p>
+                        </div>
+
+                        {isTeacher ? (
+                          work.approval_status === "approved" ? (
+                            <button
+                              type="button"
+                              onClick={() => handlePinWorkToBoard(work.id)}
+                              className="w-full py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-600 text-white text-[11px] font-semibold transition cursor-pointer"
+                            >
+                              {isPinned ? "Đang chiếu trên Bảng" : "Chiếu lên Bảng lớp"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleModerateSharedWork(work, "approved", true)
+                              }
+                              className="w-full py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-600 text-white text-[11px] font-semibold transition cursor-pointer"
+                            >
+                              Duyệt lại & Chiếu
+                            </button>
+                          )
+                        ) : (
+                          <div className="w-full py-1.5 rounded-lg bg-slate-800/80 text-center text-[11px] font-semibold text-slate-300">
+                            {isPinned
+                              ? "Đang chiếu trên Bảng"
+                              : work.approval_status === "pending"
+                                ? "Đang chờ Giáo viên duyệt"
+                                : work.approval_status === "rejected"
+                                  ? "Giáo viên chưa duyệt"
+                                  : "Đã được Giáo viên duyệt"}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        );
+      })()}
 
       {/* =================================================================== */}
       {/* MODAL: TEACHER CALLS ON STUDENT WITH QUESTION                       */}
@@ -1909,12 +2247,16 @@ export function ClassroomSimulationStage({
                 {uploadingShare ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Đang tải & chiếu lên bảng...
+                    {isTeacher
+                      ? "Đang tải & chiếu lên bảng..."
+                      : "Đang gửi tới Giáo viên..."}
                   </>
                 ) : (
                   <>
                     <MonitorPlay className="w-4 h-4" />
-                    Chia sẻ & Chiếu lên Bảng lớp
+                    {isTeacher
+                      ? "Chia sẻ & Chiếu lên Bảng lớp"
+                      : "Gửi Giáo viên duyệt"}
                   </>
                 )}
               </button>

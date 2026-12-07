@@ -275,6 +275,7 @@ export type Database = {
           storage_path: string;
           is_pinned_on_board: boolean;
           teacher_comment: string;
+          approval_status: "pending" | "approved" | "rejected";
           annotations: Record<string, unknown>[];
           created_at: string;
         };
@@ -289,6 +290,7 @@ export type Database = {
           storage_path: string;
           is_pinned_on_board?: boolean;
           teacher_comment?: string;
+          approval_status?: "pending" | "approved" | "rejected";
           annotations?: Record<string, unknown>[];
           created_at?: string;
         };
@@ -302,6 +304,7 @@ export type Database = {
           storage_path?: string;
           is_pinned_on_board?: boolean;
           teacher_comment?: string;
+          approval_status?: "pending" | "approved" | "rejected";
           annotations?: Record<string, unknown>[];
           created_at?: string;
         };
