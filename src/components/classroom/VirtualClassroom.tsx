@@ -326,7 +326,7 @@ function VideoTile({
           : role === "teacher"
             ? "border-indigo-500/60"
             : "border-slate-700"
-      } aspect-video flex items-center justify-center shadow-lg`}
+      } w-full h-[calc(100vh-11rem)] min-h-[540px] flex items-center justify-center shadow-lg`}
     >
       <video
         ref={videoRef}
@@ -1633,7 +1633,7 @@ export function VirtualClassroom({
               />
             </>
           ) : engineMode === "webrtc" ? (
-            <div className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full gap-4">
+            <div className="flex-1 flex flex-col justify-center w-full gap-4">
               {/* Keep remote WebRTC voice audio playing for all participants (students have no camera tile) */}
               {peerList.map((peer) => (
                 <RemoteAudioSink
