@@ -182,6 +182,7 @@ export function SharedPaperBoardCanvas({
   } | null>(null);
   const [pendingTextValue, setPendingTextValue] = useState("");
 
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<BoardAnnotationItem | null>(null);
   const isDrawingRef = useRef(false);
@@ -225,35 +226,53 @@ export function SharedPaperBoardCanvas({
     return () => obs.disconnect();
   }, [redrawAll]);
 
-  function emitViewport(
-    next: BoardViewportState,
-    forceImmediate = false
-  ) {
-    if (!isTeacher || !onChangeViewport) return;
-    const now = Date.now();
-    if (!forceImmediate && now - lastViewportEmitRef.current < 55) {
-      return;
-    }
-    lastViewportEmitRef.current = now;
-    onChangeViewport(next);
-  }
+  const emitViewport = useCallback(
+    (next: BoardViewportState, forceImmediate = false) => {
+      if (!isTeacher || !onChangeViewport) return;
+      const now = Date.now();
+      if (!forceImmediate && now - lastViewportEmitRef.current < 55) {
+        return;
+      }
+      lastViewportEmitRef.current = now;
+      onChangeViewport(next);
+    },
+    [isTeacher, onChangeViewport]
+  );
 
-  function applyZoom(next: number) {
-    if (!isTeacher && followTeacher) setFollowTeacher(false);
-    const clamped = Math.min(
-      MAX_ZOOM,
-      Math.max(MIN_ZOOM, Math.round(next * 100) / 100)
-    );
-    const nextPan = clamped <= 1 ? { x: 0, y: 0 } : pan;
-    setZoom(clamped);
-    if (clamped <= 1) {
-      setPan({ x: 0, y: 0 });
-    }
-    emitViewport(
-      { zoom: clamped, pan: nextPan, rotationDeg },
-      true
-    );
-  }
+  const applyZoom = useCallback(
+    (next: number) => {
+      if (!isTeacher && followTeacher) setFollowTeacher(false);
+      const clamped = Math.min(
+        MAX_ZOOM,
+        Math.max(MIN_ZOOM, Math.round(next * 100) / 100)
+      );
+      const nextPan = clamped <= 1 ? { x: 0, y: 0 } : pan;
+      setZoom(clamped);
+      if (clamped <= 1) {
+        setPan({ x: 0, y: 0 });
+      }
+      emitViewport(
+        { zoom: clamped, pan: nextPan, rotationDeg },
+        true
+      );
+    },
+    [emitViewport, followTeacher, isTeacher, pan, rotationDeg]
+  );
+
+  useEffect(() => {
+    const container = stageContainerRef.current;
+    if (!container) return;
+
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      applyZoom(effectiveZoom + delta);
+    };
+
+    container.addEventListener("wheel", onNativeWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onNativeWheel);
+  }, [applyZoom, effectiveZoom]);
 
   function handleResetView() {
     if (!isTeacher) {
@@ -279,13 +298,6 @@ export function SharedPaperBoardCanvas({
     const nextRot = (rotationDeg + 90) % 360;
     setRotationDeg(nextRot);
     emitViewport({ zoom, pan, rotationDeg: nextRot }, true);
-  }
-
-  function handleWheelZoom(e: React.WheelEvent<HTMLDivElement>) {
-    if (!e.ctrlKey && tool !== "pan" && effectiveZoom <= 1) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    applyZoom(effectiveZoom + delta);
   }
 
   function getNormalizedPoint(
@@ -629,7 +641,7 @@ export function SharedPaperBoardCanvas({
 
       {/* Portrait Paper Board Stage with Inline Zoom & Pan */}
       <div
-        onWheel={handleWheelZoom}
+        ref={stageContainerRef}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
