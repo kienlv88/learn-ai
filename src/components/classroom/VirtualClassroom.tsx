@@ -145,17 +145,31 @@ function createScreenWithCameraPipTrack(
   canvas.height = 720;
   const ctx = canvas.getContext("2d");
 
+  const hostEl = document.createElement("div");
+  hostEl.style.position = "fixed";
+  hostEl.style.left = "-9999px";
+  hostEl.style.top = "-9999px";
+  hostEl.style.width = "2px";
+  hostEl.style.height = "2px";
+  hostEl.style.opacity = "0";
+  hostEl.style.pointerEvents = "none";
+  document.body.appendChild(hostEl);
+
   const screenVideo = document.createElement("video");
   screenVideo.srcObject = displayStream;
+  screenVideo.autoplay = true;
   screenVideo.muted = true;
   screenVideo.playsInline = true;
+  hostEl.appendChild(screenVideo);
   screenVideo.play().catch(() => {});
 
   const camVideo = document.createElement("video");
+  camVideo.autoplay = true;
+  camVideo.muted = true;
+  camVideo.playsInline = true;
+  hostEl.appendChild(camVideo);
   if (cameraTrack && cameraTrack.readyState === "live") {
     camVideo.srcObject = new MediaStream([cameraTrack]);
-    camVideo.muted = true;
-    camVideo.playsInline = true;
     camVideo.play().catch(() => {});
   }
 
@@ -230,6 +244,7 @@ function createScreenWithCameraPipTrack(
       window.clearInterval(intervalId);
       screenVideo.srcObject = null;
       camVideo.srcObject = null;
+      hostEl.remove();
       track.stop();
     },
   };
@@ -1141,9 +1156,20 @@ export function VirtualClassroom({
       }
     }
 
+    const nextCam = !camOn;
+    if (screenSharing && cameraTrackRef.current) {
+      cameraTrackRef.current.enabled = nextCam;
+      setCamOn(nextCam);
+      await broadcastPresenceState({
+        micOn,
+        camOn: nextCam,
+        screenSharing,
+      });
+      return;
+    }
+
     const tracks = stream.getVideoTracks();
     if (tracks.length === 0) return;
-    const nextCam = !camOn;
     tracks.forEach((t) => {
       t.enabled = nextCam;
     });
