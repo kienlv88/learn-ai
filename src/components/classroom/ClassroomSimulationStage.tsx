@@ -83,6 +83,39 @@ function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+function playHandRaiseChime(isFastest: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    const notes = isFastest ? [587.33, 783.99, 1046.5] : [523.25, 659.25];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = ctx.currentTime + idx * 0.085;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+    window.setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 800);
+  } catch {
+    // Ignore Web Audio autoplay/device errors
+  }
+}
+
 export function ClassroomSimulationStage({
   classId,
   classNameTitle,
@@ -124,6 +157,9 @@ export function ClassroomSimulationStage({
   // Presence & interactive classroom states
   const [simOnlineUserIds, setSimOnlineUserIds] = useState<string[]>([]);
   const [raisedHands, setRaisedHands] = useState<Record<string, boolean>>({});
+  const [raisedHandQueue, setRaisedHandQueue] = useState<
+    Array<{ studentId: string; studentName: string; raisedAt: number }>
+  >([]);
   const [attendanceMap, setAttendanceMap] = useState<
     Record<string, AttendanceRecord>
   >(() => {
@@ -257,11 +293,40 @@ export function ClassroomSimulationStage({
       const uid = String(payload?.studentId ?? "");
       const raised = Boolean(payload?.raised);
       const sName = String(payload?.studentName ?? "Học sinh");
+      const raisedAt = Number(payload?.raisedAt ?? Date.now());
       if (!uid) return;
       setRaisedHands((prev) => ({ ...prev, [uid]: raised }));
-      if (raised && isTeacher) {
-        showToast(`✋ ${sName} vừa giơ tay xin trả lời bài!`);
+
+      if (raised) {
+        let isFastestNow = false;
+        setRaisedHandQueue((prev) => {
+          const filtered = prev.filter((item) => item.studentId !== uid);
+          const nextQueue = [
+            ...filtered,
+            { studentId: uid, studentName: sName, raisedAt },
+          ].sort((a, b) => a.raisedAt - b.raisedAt);
+          isFastestNow = nextQueue[0]?.studentId === uid;
+          return nextQueue;
+        });
+
+        playHandRaiseChime(isFastestNow);
+        if (isTeacher) {
+          showToast(
+            isFastestNow
+              ? `⚡✋ ${sName} giơ tay NHANH NHẤT (#1)!`
+              : `✋ ${sName} vừa giơ tay xin trả lời bài!`
+          );
+        }
+      } else {
+        setRaisedHandQueue((prev) =>
+          prev.filter((item) => item.studentId !== uid)
+        );
       }
+    });
+
+    channel.on("broadcast", { event: "clear-all-hands" }, () => {
+      setRaisedHands({});
+      setRaisedHandQueue([]);
     });
 
     channel.on("broadcast", { event: "board-note" }, ({ payload }) => {
@@ -589,7 +654,26 @@ export function ClassroomSimulationStage({
   // =========================================================================
   async function handleToggleHand() {
     const next = !raisedHands[profile.id];
+    const now = Date.now();
     setRaisedHands((prev) => ({ ...prev, [profile.id]: next }));
+    if (next) {
+      let isFastestSelf = false;
+      setRaisedHandQueue((prev) => {
+        const filtered = prev.filter((item) => item.studentId !== profile.id);
+        const nextQueue = [
+          ...filtered,
+          { studentId: profile.id, studentName: profile.full_name, raisedAt: now },
+        ].sort((a, b) => a.raisedAt - b.raisedAt);
+        isFastestSelf = nextQueue[0]?.studentId === profile.id;
+        return nextQueue;
+      });
+      playHandRaiseChime(isFastestSelf);
+    } else {
+      setRaisedHandQueue((prev) =>
+        prev.filter((item) => item.studentId !== profile.id)
+      );
+    }
+
     await simChannelRef.current?.track({
       userId: profile.id,
       handRaised: next,
@@ -601,8 +685,21 @@ export function ClassroomSimulationStage({
         studentId: profile.id,
         studentName: profile.full_name,
         raised: next,
+        raisedAt: now,
       },
     });
+  }
+
+  function handleClearAllHands() {
+    if (!isTeacher) return;
+    setRaisedHands({});
+    setRaisedHandQueue([]);
+    simChannelRef.current?.send({
+      type: "broadcast",
+      event: "clear-all-hands",
+      payload: {},
+    });
+    showToast("✋ Đã hạ tất cả tay giơ — sẵn sàng cho câu hỏi tiếp theo!");
   }
 
   function handleConfirmCallOnStudent(e: React.FormEvent) {
@@ -621,6 +718,9 @@ export function ClassroomSimulationStage({
     setSpotlight(nextSpot);
     setPinnedWorkId(null);
     setRaisedHands((prev) => ({ ...prev, [callModalStudent.id]: false }));
+    setRaisedHandQueue((prev) =>
+      prev.filter((item) => item.studentId !== callModalStudent.id)
+    );
     setCallModalStudent(null);
 
     simChannelRef.current?.send({
@@ -1532,6 +1632,60 @@ export function ClassroomSimulationStage({
           </div>
         </div>
 
+        {raisedHandQueue.length > 0 ? (
+          <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-500/20 via-amber-400/10 to-slate-900 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse shadow-lg shadow-amber-500/15">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center shrink-0 shadow">
+                ⚡#1
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                    Giơ tay nhanh nhất:
+                  </span>
+                  <span className="text-sm sm:text-base font-extrabold text-white truncate">
+                    {raisedHandQueue[0].studentName}
+                  </span>
+                </div>
+                {raisedHandQueue.length > 1 ? (
+                  <p className="text-[11px] text-amber-200/80 truncate mt-0.5">
+                    Tiếp theo:{" "}
+                    {raisedHandQueue
+                      .slice(1, 5)
+                      .map((entry, idx) => `#${idx + 2} ${entry.studentName}`)
+                      .join(" • ")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {isTeacher ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const st = roster.find(
+                      (r) => r.id === raisedHandQueue[0].studentId
+                    );
+                    if (st) setCallModalStudent(st);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  Mời #1 trả lời
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAllHands}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                >
+                  Hạ tất cả tay
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {roster.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700 p-10 text-center text-xs text-slate-400">
             Lớp học chưa có học sinh đã duyệt nào để xếp bàn học.
@@ -1556,6 +1710,10 @@ export function ClassroomSimulationStage({
                         const isOnline = onlineSet.has(student.id);
                         const isMe = student.id === profile.id;
                         const handUp = Boolean(raisedHands[student.id]);
+                        const handRank = raisedHandQueue.findIndex(
+                          (item) => item.studentId === student.id
+                        );
+                        const isFastestHand = handRank === 0;
                         const isSpotlit = spotlight?.studentId === student.id;
                         const att = attendanceMap[student.id];
                         const studentWorks = sharedWorks.filter(
@@ -1575,11 +1733,13 @@ export function ClassroomSimulationStage({
                                 ? "bg-indigo-950/80 border-indigo-400 ring-2 ring-indigo-400/50 -translate-y-0.5 shadow-lg"
                                 : isSpotlit
                                   ? "bg-amber-950/40 border-amber-400 ring-2 ring-amber-400/35"
-                                  : handUp
-                                    ? "bg-indigo-950/50 border-amber-400/80 hover:border-amber-300"
-                                    : isOnline
-                                      ? "bg-slate-800/85 border-emerald-500/40 hover:border-emerald-400 hover:-translate-y-0.5"
-                                      : "bg-slate-900/65 border-slate-800 hover:border-slate-600 opacity-85"
+                                  : isFastestHand
+                                    ? "bg-amber-500/20 border-amber-300 ring-2 ring-amber-400 animate-pulse shadow-lg shadow-amber-500/25 -translate-y-0.5"
+                                    : handUp
+                                      ? "bg-indigo-950/50 border-amber-400/80 hover:border-amber-300"
+                                      : isOnline
+                                        ? "bg-slate-800/85 border-emerald-500/40 hover:border-emerald-400 hover:-translate-y-0.5"
+                                        : "bg-slate-900/65 border-slate-800 hover:border-slate-600 opacity-85"
                             }`}
                           >
                             {/* Realistic Wooden Desk Top Strip */}
@@ -1619,9 +1779,16 @@ export function ClassroomSimulationStage({
                                   <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shadow animate-pulse">
                                     🎤
                                   </span>
+                                ) : isFastestHand ? (
+                                  <span
+                                    className="absolute -top-2 -right-3 px-1.5 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-extrabold shadow animate-bounce"
+                                    title="Giơ tay nhanh nhất!"
+                                  >
+                                    ⚡#1
+                                  </span>
                                 ) : handUp ? (
-                                  <span className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-xs shadow animate-bounce">
-                                    ✋
+                                  <span className="absolute -top-2 -right-2 px-1.5 h-6 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] font-bold shadow animate-bounce">
+                                    {handRank > 0 ? `#${handRank + 1}` : "✋"}
                                   </span>
                                 ) : null}
                               </div>
