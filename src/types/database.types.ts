@@ -752,6 +752,31 @@ export type Database = {
         };
         Returns: string;
       };
+      admin_provision_student: {
+        Args: {
+          p_engine_secret: string;
+          p_full_name: string;
+          p_email: string;
+          p_password: string;
+          p_class_id?: string | null;
+        };
+        Returns: string;
+      };
+      admin_reset_student_password: {
+        Args: {
+          p_engine_secret: string;
+          p_student_id: string;
+          p_new_password: string;
+        };
+        Returns: boolean;
+      };
+      admin_disable_student_account: {
+        Args: {
+          p_engine_secret: string;
+          p_student_id: string;
+        };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;

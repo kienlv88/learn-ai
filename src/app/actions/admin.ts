@@ -283,3 +283,148 @@ export async function adminTestCenterGeminiKeyAction(
     message: `Kết nối Gemini thất bại: ${res.error || "API Key không hợp lệ hoặc hết hạn mức."}`,
   };
 }
+
+export type AdminStudentActionState = {
+  error?: string;
+  provisioned?: {
+    fullName: string;
+    email: string;
+    password: string;
+    className: string;
+  };
+};
+
+export async function adminProvisionStudentAction(
+  _prevState: AdminStudentActionState,
+  formData: FormData
+): Promise<AdminStudentActionState> {
+  await requireRole("admin");
+
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "").trim();
+  const classId = String(formData.get("class_id") ?? "").trim();
+  const className = String(formData.get("class_name") ?? "").trim();
+
+  if (!fullName || fullName.length < 2) {
+    return { error: "Vui lòng nhập họ và tên Học sinh (tối thiểu 2 ký tự)." };
+  }
+  if (!email || !email.includes("@")) {
+    return { error: "Email Học sinh không hợp lệ." };
+  }
+  if (password.length < 6) {
+    return { error: "Mật khẩu khởi tạo phải có ít nhất 6 ký tự." };
+  }
+
+  const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
+  if (!engineSecret) {
+    return { error: "Thiếu biến môi trường GRADING_ENGINE_SECRET trên máy chủ." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_provision_student", {
+    p_engine_secret: engineSecret,
+    p_full_name: fullName,
+    p_email: email,
+    p_password: password,
+    p_class_id: classId || null,
+  });
+
+  if (error) {
+    return { error: error.message || "Không thể cấp tài khoản Học sinh." };
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/teacher");
+  revalidatePath("/teacher/students");
+
+  return {
+    provisioned: {
+      fullName,
+      email,
+      password,
+      className: className || "Chưa gán lớp",
+    },
+  };
+}
+
+export async function adminResetStudentPasswordAction(
+  studentId: string,
+  newPassword: string
+): Promise<{ error?: string }> {
+  await requireRole("admin");
+  const cleanPwd = newPassword.trim();
+  if (cleanPwd.length < 6) {
+    return { error: "Mật khẩu mới phải có ít nhất 6 ký tự." };
+  }
+
+  const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
+  if (!engineSecret) {
+    return { error: "Thiếu biến môi trường GRADING_ENGINE_SECRET trên máy chủ." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_reset_student_password", {
+    p_engine_secret: engineSecret,
+    p_student_id: studentId,
+    p_new_password: cleanPwd,
+  });
+
+  if (error) {
+    return { error: error.message || "Không thể đặt lại mật khẩu Học sinh." };
+  }
+
+  return {};
+}
+
+export async function adminDeleteStudentAccountAction(
+  studentId: string
+): Promise<{ error?: string }> {
+  await requireRole("admin");
+
+  const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
+  if (!engineSecret) {
+    return { error: "Thiếu biến môi trường GRADING_ENGINE_SECRET trên máy chủ." };
+  }
+
+  const supabase = await createClient();
+  const { error: disableErr } = await supabase.rpc("admin_disable_student_account", {
+    p_engine_secret: engineSecret,
+    p_student_id: studentId,
+  });
+
+  if (disableErr) {
+    return { error: disableErr.message || "Không thể vô hiệu hóa tài khoản Học sinh." };
+  }
+
+  const { error: cmErr } = await supabase
+    .from("class_members")
+    .delete()
+    .eq("student_id", studentId);
+  if (cmErr) {
+    return { error: cmErr.message || "Không thể xóa Học sinh khỏi các lớp học." };
+  }
+
+  const { error: tmsErr } = await supabase
+    .from("teacher_managed_students")
+    .delete()
+    .eq("student_id", studentId);
+  if (tmsErr) {
+    return { error: tmsErr.message || "Không thể xóa liên kết quản lý Học sinh." };
+  }
+
+  const { error: tuiErr } = await supabase
+    .from("student_tuition_records")
+    .delete()
+    .eq("student_id", studentId);
+  if (tuiErr) {
+    return { error: tuiErr.message || "Không thể xóa bản ghi học phí của Học sinh." };
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/teacher");
+  revalidatePath("/teacher/students");
+  revalidatePath("/teacher/analytics");
+
+  return {};
+}

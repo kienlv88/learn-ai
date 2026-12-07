@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   AdminTeacherManager,
   type AdminClassItem,
+  type AdminStudentItem,
   type AdminSummary,
   type AdminTeacherItem,
 } from "@/components/admin/AdminTeacherManager";
@@ -14,6 +15,7 @@ export default async function AdminDashboardPage() {
   const engineSecret = process.env.GRADING_ENGINE_SECRET?.trim() || "";
 
   let teachers: AdminTeacherItem[] = [];
+  let students: AdminStudentItem[] = [];
   let classes: AdminClassItem[] = [];
   let summary: AdminSummary = {
     teacher_count: 0,
@@ -41,6 +43,9 @@ export default async function AdminDashboardPage() {
       if (Array.isArray(obj.teachers)) {
         teachers = obj.teachers as AdminTeacherItem[];
       }
+      if (Array.isArray(obj.students)) {
+        students = obj.students as AdminStudentItem[];
+      }
       if (Array.isArray(obj.classes)) {
         classes = obj.classes as AdminClassItem[];
       }
@@ -65,16 +70,17 @@ export default async function AdminDashboardPage() {
           Quản trị Trung tâm (Admin)
         </span>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">
-          Điều hành Trung tâm & Tài khoản Giáo viên
+          Điều hành Trung tâm & Quản lý Tài khoản
         </h1>
         <p className="text-sm text-slate-600 mt-1">
-          Cấp mới, đặt lại mật khẩu hoặc xóa tài khoản Giáo viên và cấu hình
-          Gemini API Key dùng chung cho toàn trung tâm.
+          Cấp mới, đặt lại mật khẩu hoặc xóa tài khoản Giáo viên và Học sinh,
+          cùng cấu hình Gemini API Key dùng chung cho toàn trung tâm.
         </p>
       </div>
 
       <AdminTeacherManager
         teachers={teachers}
+        students={students}
         classes={classes}
         summary={summary}
         initialHasCenterKey={initialHasCenterKey}
