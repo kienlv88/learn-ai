@@ -63,6 +63,8 @@ type RemotePeerMedia = {
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun3.l.google.com:19302" },
 ];
 
 const VOICE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
@@ -447,7 +449,15 @@ function RemoteAudioSink({
       window.removeEventListener("keydown", tryPlay);
     };
   }, [onAutoplayBlocked, stream]);
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+  return (
+    <audio
+      ref={audioRef}
+      data-remote-audio="true"
+      autoPlay
+      playsInline
+      className="sr-only"
+    />
+  );
 }
 
 export function VirtualClassroom({
@@ -484,6 +494,8 @@ export function VirtualClassroom({
   >("simulation");
   const isWebRtcActive = engineMode !== "jitsi";
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [audioAutoplayBlocked, setAudioAutoplayBlocked] = useState(false);
+  const [micSpeaking, setMicSpeaking] = useState(false);
 
   // Local media controls state
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -526,6 +538,47 @@ export function VirtualClassroom({
   useEffect(() => {
     chatOpenRef.current = chatOpen;
   }, [chatOpen]);
+
+  // Live microphone input level indicator when micOn is true
+  useEffect(() => {
+    if (!micOn || !localStream || usingSyntheticAudioRef.current) {
+      return;
+    }
+    const audioTrack = localStream.getAudioTracks()[0];
+    if (!audioTrack || audioTrack.readyState !== "live") {
+      return;
+    }
+
+    let audioCtx: AudioContext | null = null;
+    let intervalId: number | null = null;
+
+    try {
+      audioCtx = new AudioContext();
+      const source = audioCtx.createMediaStreamSource(
+        new MediaStream([audioTrack])
+      );
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      intervalId = window.setInterval(() => {
+        analyser.getByteFrequencyData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i];
+        const avg = sum / data.length;
+        setMicSpeaking(avg > 6);
+      }, 120);
+    } catch {
+      // Ignore Web Audio API errors
+    }
+
+    return () => {
+      if (intervalId !== null) window.clearInterval(intervalId);
+      audioCtx?.close().catch(() => {});
+      setMicSpeaking(false);
+    };
+  }, [localStream, micOn]);
 
   // Recording & Save Link Modals (Teacher)
   const [isRecording, setIsRecording] = useState(false);
@@ -661,10 +714,12 @@ export function VirtualClassroom({
       };
 
       pc.onconnectionstatechange = () => {
-        if (
-          pc.connectionState === "failed" ||
-          pc.connectionState === "closed"
-        ) {
+        if (pc.connectionState === "failed") {
+          setMediaNotice(
+            "Kết nối âm thanh trực tiếp (WebRTC P2P) bị mạng/firewall chặn — bạn có thể chuyển sang tab Jitsi Meet ở góc trên để nói chuyện ổn định."
+          );
+          closePeerConnection(remotePeerId);
+        } else if (pc.connectionState === "closed") {
           closePeerConnection(remotePeerId);
         }
       };
@@ -672,6 +727,31 @@ export function VirtualClassroom({
       pc.oniceconnectionstatechange = () => {
         if (pc.iceConnectionState === "failed" && typeof pc.restartIce === "function") {
           pc.restartIce();
+        }
+      };
+
+      pc.onnegotiationneeded = async () => {
+        if (!channelRef.current || makingOfferRef.current.get(remotePeerId)) {
+          return;
+        }
+        try {
+          makingOfferRef.current.set(remotePeerId, true);
+          const offer = await pc.createOffer();
+          if (pc.signalingState !== "stable") return;
+          await pc.setLocalDescription(offer);
+          channelRef.current.send({
+            type: "broadcast",
+            event: "webrtc-sdp",
+            payload: {
+              from: peerId,
+              to: remotePeerId,
+              description: pc.localDescription,
+            },
+          });
+        } catch {
+          // Ignore transient negotiation race
+        } finally {
+          makingOfferRef.current.set(remotePeerId, false);
         }
       };
 
@@ -1125,7 +1205,7 @@ export function VirtualClassroom({
           audioTrack = acquired;
           usingSyntheticAudioRef.current = false;
 
-          pcsRef.current.forEach((pc) => {
+          for (const pc of pcsRef.current.values()) {
             const audioSender =
               pc.getSenders().find((s) => s.track?.kind === "audio") ??
               pc
@@ -1136,11 +1216,11 @@ export function VirtualClassroom({
                     t.receiver.track?.kind === "audio"
                 )?.sender;
             if (audioSender) {
-              audioSender.replaceTrack(acquired).catch(() => {});
+              await audioSender.replaceTrack(acquired).catch(() => {});
             } else {
               pc.addTrack(acquired, stream);
             }
-          });
+          }
         }
       } catch {
         setMediaNotice(
@@ -1675,6 +1755,30 @@ export function VirtualClassroom({
         </div>
       </header>
 
+      {audioAutoplayBlocked ? (
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-between gap-3">
+          <span>
+            🔊 Trình duyệt đang tạm chặn phát âm thanh từ lớp học — hãy bấm nút bên phải để nghe tiếng nói qua Mic!
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              document
+                .querySelectorAll<HTMLAudioElement>('audio[data-remote-audio="true"]')
+                .forEach((el) => {
+                  el.muted = false;
+                  el.volume = 1;
+                  el.play().catch(() => {});
+                });
+              setAudioAutoplayBlocked(false);
+            }}
+            className="px-3 py-1 rounded-lg bg-slate-950 text-white text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            Bật loa lớp học ngay
+          </button>
+        </div>
+      ) : null}
+
       {mediaNotice ? (
         <div className="bg-indigo-950/90 border-b border-indigo-800/70 px-4 py-2 text-xs text-indigo-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -1701,6 +1805,7 @@ export function VirtualClassroom({
                 <RemoteAudioSink
                   key={peer.peerId}
                   stream={remoteStreams[peer.peerId]?.stream ?? null}
+                  onAutoplayBlocked={() => setAudioAutoplayBlocked(true)}
                 />
               ))}
 
@@ -1730,6 +1835,7 @@ export function VirtualClassroom({
                 <RemoteAudioSink
                   key={peer.peerId}
                   stream={remoteStreams[peer.peerId]?.stream ?? null}
+                  onAutoplayBlocked={() => setAudioAutoplayBlocked(true)}
                 />
               ))}
 
@@ -1927,12 +2033,20 @@ export function VirtualClassroom({
               }`}
             >
               {micOn ? (
-                <Mic className="w-4 h-4" />
+                <Mic
+                  className={`w-4 h-4 ${
+                    micSpeaking ? "text-emerald-400 animate-pulse" : ""
+                  }`}
+                />
               ) : (
                 <MicOff className="w-4 h-4" />
               )}
               <span className="hidden sm:inline">
-                {micOn ? "Tắt Mic" : "Bật Mic"}
+                {micOn
+                  ? micSpeaking
+                    ? "Đang nói (Tắt Mic)"
+                    : "Tắt Mic"
+                  : "Bật Mic"}
               </span>
             </button>
 
