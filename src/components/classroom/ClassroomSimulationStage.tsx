@@ -1126,7 +1126,7 @@ export function ClassroomSimulationStage({
   const isCalledOnMe = spotlight?.studentId === profile.id;
 
   return (
-    <div className="space-y-5">
+    <div className="lg:h-full lg:flex lg:flex-col lg:min-h-0 space-y-3 lg:space-y-2.5">
       {/* Live Toast Notification */}
       {toastBanner ? (
         <div className="rounded-2xl bg-indigo-600 text-white px-4 py-3 shadow-lg flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold animate-fade-in">
@@ -1241,11 +1241,13 @@ export function ClassroomSimulationStage({
       ) : null}
 
       {/* =================================================================== */}
-      {/* FRONT OF CLASSROOM: EXPANDED INTERACTIVE SMARTBOARD + PODIUM BAR    */}
+      {/* VIEWPORT-FIT 2-COLUMN WORKSPACE: SMARTBOARD + PODIUM | SEATS + SHARE */}
       {/* =================================================================== */}
-      <div className="space-y-4">
-        {/* Expanded Full-Width Interactive Smartboard */}
-        <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[5px] border-amber-800/80 shadow-2xl p-5 sm:p-6 flex flex-col justify-between min-h-[310px] relative overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:flex-1 lg:min-h-0">
+        {/* LEFT COLUMN: SMARTBOARD + PODIUM CONTROLS */}
+        <div className="lg:col-span-7 flex flex-col gap-2.5 min-h-0">
+          {/* Interactive Smartboard */}
+          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[4px] border-amber-800/80 shadow-2xl p-3.5 sm:p-4 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-3">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
@@ -1467,8 +1469,8 @@ export function ClassroomSimulationStage({
             </form>
           ) : (
             /* Board Mode C2: Default Chalkboard Display */
-            <div className="py-8 px-2 flex-1 flex flex-col justify-center items-center text-center">
-              <p className="text-lg sm:text-2xl font-semibold text-emerald-50 leading-relaxed whitespace-pre-line max-w-4xl">
+            <div className="py-4 px-2 flex-1 flex flex-col justify-center items-center text-center">
+              <p className="text-base sm:text-xl font-semibold text-emerald-50 leading-relaxed whitespace-pre-line max-w-3xl">
                 {boardNote}
               </p>
             </div>
@@ -1486,7 +1488,7 @@ export function ClassroomSimulationStage({
         </div>
 
         {/* Teacher Podium Strip & Class Quick Controls */}
-        <div className="rounded-2xl bg-slate-900/95 border border-indigo-500/35 px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-md">
+        <div className="rounded-2xl bg-slate-900/95 border border-indigo-500/35 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-md shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="relative shrink-0">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md ring-2 ring-indigo-400/50">
@@ -1600,10 +1602,12 @@ export function ClassroomSimulationStage({
         </div>
       </div>
 
+        {/* RIGHT COLUMN: SEATING CHART + SHARED PHOTOS */}
+        <div className="lg:col-span-5 flex flex-col gap-2.5 min-h-0">
       {/* =================================================================== */}
-      {/* CLASSROOM FLOOR: REALISTIC SEATING ROWS & INTERACTIVE DESK CLICK    */}
+      {/* CLASSROOM FLOOR: COMPACT SEATING GRID & INTERACTIVE DESK CLICK      */}
       {/* =================================================================== */}
-      <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 sm:p-6 space-y-5">
+      <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 space-y-3 flex-1 min-h-0 flex flex-col overflow-y-auto">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-white">
@@ -1704,7 +1708,7 @@ export function ClassroomSimulationStage({
                       <span className="hidden lg:inline">Dãy bàn {rowIdx + 1} (Phải)</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-9 gap-3 items-stretch">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5 items-stretch">
                       {rowStudents.map((student, seatOffset) => {
                         const seatNumber = rowIdx * 4 + seatOffset + 1;
                         const isOnline = onlineSet.has(student.id);
@@ -1722,13 +1726,12 @@ export function ClassroomSimulationStage({
                         const isSelected =
                           selectedSeatStudent?.id === student.id;
 
-                        // Insert center aisle spacer between seat 2 and seat 3 on lg screens
                         const seatCard = (
                           <button
                             key={student.id}
                             type="button"
                             onClick={() => setSelectedSeatStudent(student)}
-                            className={`lg:col-span-2 group relative text-left rounded-2xl transition-all overflow-hidden border cursor-pointer focus:outline-none ${
+                            className={`group relative text-left rounded-2xl transition-all overflow-hidden border cursor-pointer focus:outline-none ${
                               isSelected
                                 ? "bg-indigo-950/80 border-indigo-400 ring-2 ring-indigo-400/50 -translate-y-0.5 shadow-lg"
                                 : isSpotlit
@@ -1841,18 +1844,6 @@ export function ClassroomSimulationStage({
                             </div>
                           </button>
                         );
-
-                        if (seatOffset === 2) {
-                          return [
-                            <div
-                              key={`aisle-${rowIdx}`}
-                              className="hidden lg:flex lg:col-span-1 items-center justify-center"
-                            >
-                              <div className="h-full w-px border-l border-dashed border-slate-700/70" />
-                            </div>,
-                            seatCard,
-                          ];
-                        }
 
                         return seatCard;
                       })}
@@ -2151,7 +2142,7 @@ export function ClassroomSimulationStage({
         );
 
         return (
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-5">
+          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-3 lg:max-h-[44%] min-h-0 flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
@@ -2263,7 +2254,7 @@ export function ClassroomSimulationStage({
                   : "Chưa có ảnh bài tập nào được chia sẻ. Hãy nhấn \"Gửi ảnh cho Giáo viên\" để chụp hoặc tải ảnh vở làm bài!"}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {visibleGalleryWorks.map((work) => {
                   const isPinned = pinnedWorkId === work.id;
                   return (
@@ -2349,6 +2340,8 @@ export function ClassroomSimulationStage({
           </div>
         );
       })()}
+        </div>
+      </div>
 
       {/* =================================================================== */}
       {/* MODAL: TEACHER CALLS ON STUDENT WITH QUESTION                       */}

@@ -1668,9 +1668,9 @@ export function VirtualClassroom({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="h-dvh overflow-hidden bg-slate-950 text-slate-100 flex flex-col">
       {/* Top Room Header */}
-      <header className="h-16 px-4 sm:px-6 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between gap-3">
+      <header className="h-14 px-3 sm:px-5 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href={backHref}
@@ -1796,8 +1796,8 @@ export function VirtualClassroom({
       ) : null}
 
       {/* Main Stage + Chat Sidebar */}
-      <div className="flex-1 flex overflow-hidden">
-        <div className="flex-1 flex flex-col p-4 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col p-2.5 sm:p-3 overflow-y-auto lg:overflow-hidden">
           {engineMode === "simulation" ? (
             <>
               {/* Keep remote WebRTC voice audio playing in Classroom Simulation mode */}
@@ -1933,7 +1933,7 @@ export function VirtualClassroom({
 
         {/* In-Class Chat Drawer */}
         {chatOpen ? (
-          <aside className="w-80 sm:w-96 border-l border-slate-800 bg-slate-900 flex flex-col shrink-0">
+          <aside className="w-72 xl:w-80 border-l border-slate-800 bg-slate-900 flex flex-col shrink-0">
             <div className="h-12 px-4 border-b border-slate-800 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-indigo-400" />
@@ -2019,7 +2019,7 @@ export function VirtualClassroom({
       </div>
 
       {/* Bottom Controls Bar */}
-      <footer className="h-20 px-4 border-t border-slate-800 bg-slate-900/95 flex items-center justify-center gap-2.5 sm:gap-3 flex-wrap">
+      <footer className="h-14 sm:h-16 px-3 sm:px-4 border-t border-slate-800 bg-slate-900/95 flex items-center justify-center gap-2 sm:gap-3 flex-wrap shrink-0">
         {isWebRtcActive ? (
           <>
             <button

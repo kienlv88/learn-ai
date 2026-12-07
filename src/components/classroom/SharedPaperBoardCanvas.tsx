@@ -646,7 +646,7 @@ export function SharedPaperBoardCanvas({
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
-        className={`relative flex items-center justify-center w-full overflow-hidden rounded-2xl bg-slate-950/90 border border-emerald-700/50 p-2 sm:p-3 min-h-[460px] sm:min-h-[580px] max-h-[74vh] select-none ${
+        className={`relative flex items-center justify-center w-full overflow-hidden rounded-2xl bg-slate-950/90 border border-emerald-700/50 p-2 min-h-[240px] sm:min-h-[300px] lg:h-[calc(100vh-19rem)] max-h-[62vh] select-none ${
           tool === "pan"
             ? isPanning
               ? "cursor-grabbing"
@@ -668,7 +668,7 @@ export function SharedPaperBoardCanvas({
               alt={caption}
               onLoad={redrawAll}
               draggable={false}
-              className="block w-auto max-w-full object-contain select-none max-h-[440px] sm:max-h-[560px] lg:max-h-[620px]"
+              className="block w-auto max-w-full object-contain select-none max-h-[220px] sm:max-h-[280px] lg:max-h-[calc(100vh-21rem)]"
             />
 
             <canvas
