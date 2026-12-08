@@ -320,22 +320,22 @@ function VideoTile({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden bg-slate-900 border ${
+      className={`relative rounded-2xl overflow-hidden bg-black border ${
         screenSharing
           ? "border-amber-400 ring-2 ring-amber-400/30"
           : role === "teacher"
             ? "border-indigo-500/60"
             : "border-slate-700"
-      } w-full h-[calc(100vh-11rem)] min-h-[540px] flex items-center justify-center shadow-lg`}
+      } w-full flex-1 min-h-0 flex items-center justify-center shadow-lg`}
     >
       <video
         ref={videoRef}
         autoPlay
         playsInline
         muted={muted}
-        className={`w-full h-full ${
-          screenSharing ? "object-contain bg-black" : "object-cover"
-        } ${showPlaceholder ? "opacity-0" : "opacity-100"}`}
+        className={`w-full h-full object-contain bg-black ${
+          showPlaceholder ? "opacity-0" : "opacity-100"
+        }`}
       />
 
       {showPlaceholder ? (
@@ -1829,7 +1829,7 @@ export function VirtualClassroom({
               />
             </>
           ) : engineMode === "webrtc" ? (
-            <div className="flex-1 flex flex-col justify-center w-full gap-4">
+            <div className="flex-1 min-h-0 flex flex-col w-full gap-2.5">
               {/* Keep remote WebRTC voice audio playing for all participants (students have no camera tile) */}
               {peerList.map((peer) => (
                 <RemoteAudioSink
@@ -1841,7 +1841,7 @@ export function VirtualClassroom({
 
               {/* Teacher quick student mic control bar in Video WebRTC mode */}
               {isTeacher ? (
-                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-2xl bg-slate-900/90 border border-slate-800 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                       <Mic className="w-3.5 h-3.5 text-emerald-400" />
@@ -2035,18 +2035,14 @@ export function VirtualClassroom({
               {micOn ? (
                 <Mic
                   className={`w-4 h-4 ${
-                    micSpeaking ? "text-emerald-400 animate-pulse" : ""
+                    micSpeaking ? "text-emerald-400" : ""
                   }`}
                 />
               ) : (
                 <MicOff className="w-4 h-4" />
               )}
               <span className="hidden sm:inline">
-                {micOn
-                  ? micSpeaking
-                    ? "Đang nói (Tắt Mic)"
-                    : "Tắt Mic"
-                  : "Bật Mic"}
+                {micOn ? "Tắt Mic" : "Bật Mic"}
               </span>
             </button>
 
