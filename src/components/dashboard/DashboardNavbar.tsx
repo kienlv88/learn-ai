@@ -112,10 +112,7 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="h-16 flex items-center justify-between gap-3">
           {/* Left: Standout Learn AI Brand Logo */}
-          <BrandLogo
-            href={isAdmin ? "/admin" : isTeacher ? "/teacher" : "/student"}
-            size="md"
-          />
+          <BrandLogo href="/gioi-thieu" size="md" />
 
           {/* Center: Single-line Pill Navigation (Never wraps) */}
           <nav

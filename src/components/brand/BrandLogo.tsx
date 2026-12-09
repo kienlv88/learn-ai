@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export function BrandLogo({
-  href = "/",
+  href = "/gioi-thieu",
   subtitle,
   size = "md",
   theme = "light",

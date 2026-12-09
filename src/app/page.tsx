@@ -22,7 +22,7 @@ export default async function HomePage() {
     <div className="min-h-screen flex flex-col bg-gradient-to-b from-indigo-50/70 via-white to-slate-50">
       <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <BrandLogo href="/" size="md" />
+          <BrandLogo href="/gioi-thieu" size="md" />
 
           <div className="flex items-center gap-2.5 shrink-0">
             {profile && dashboardHref ? (

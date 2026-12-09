@@ -1680,7 +1680,7 @@ export function VirtualClassroom({
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div className="hidden xl:flex items-center pr-3 border-r border-slate-800 shrink-0">
-            <BrandLogo href={backHref} size="sm" theme="dark" />
+            <BrandLogo href="/gioi-thieu" size="sm" theme="dark" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">

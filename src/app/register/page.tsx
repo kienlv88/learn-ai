@@ -18,7 +18,7 @@ export default async function RegisterPage({
   return (
     <div className="min-h-screen flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-indigo-50/70 via-slate-50 to-slate-100">
       <div className="sm:mx-auto sm:w-full sm:max-w-lg flex flex-col items-center">
-        <BrandLogo href="/" size="lg" />
+        <BrandLogo href="/gioi-thieu" size="lg" />
 
         <h1 className="mt-6 text-center text-2xl font-bold tracking-tight text-slate-900">
           Tạo tài khoản Learn AI mới
