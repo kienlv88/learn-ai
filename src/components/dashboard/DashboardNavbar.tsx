@@ -9,7 +9,6 @@ import {
   Database,
   GraduationCap,
   LogOut,
-  Presentation,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -62,12 +61,6 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
           label: "AI Sinh đề",
           icon: Sparkles,
           active: pathname.startsWith("/teacher/questions/ai"),
-        },
-        {
-          href: "/teacher/slides/ai",
-          label: "AI Slide PPT",
-          icon: Presentation,
-          active: pathname.startsWith("/teacher/slides/ai"),
         },
         {
           href: "/teacher/question-bank",

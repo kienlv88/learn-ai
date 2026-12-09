@@ -11,7 +11,6 @@ import {
   MessageCircle,
   MonitorPlay,
   PhoneCall,
-  Presentation,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -71,9 +70,9 @@ export default async function AboutFeaturesPage() {
           </h1>
           <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl mx-auto">
             Giải pháp trọn gói giúp Trung tâm và Giáo viên tổ chức lớp học trực
-            tuyến tương tác như lớp học thật, soạn đề & tạo bài giảng PowerPoint
-            bằng AI, chấm bài tự luận viết tay và quản lý học sinh – học phí tập
-            trung trên một nền tảng web duy nhất.
+            tuyến tương tác như lớp học thật, soạn đề chuyên sâu bằng AI, chấm bài
+            tự luận viết tay và quản lý học sinh – học phí tập trung trên một
+            nền tảng web duy nhất.
           </p>
         </section>
 
@@ -146,18 +145,18 @@ export default async function AboutFeaturesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {/* 1. AI PowerPoint & Exam Studio */}
+            {/* 1. AI Student Data Analytics */}
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-3">
               <div className="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
-                <Presentation className="w-5 h-5" />
+                <BarChart3 className="w-5 h-5" />
               </div>
               <h3 className="text-base font-bold text-slate-900">
-                AI Tạo Bài Giảng PowerPoint (.pptx)
+                AI Phân tích dữ liệu &amp; Năng lực học sinh
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Chỉ cần nhập chủ đề và khối lớp, AI tự động soạn dàn ý chuẩn sư
-                phạm (mục tiêu, kiến thức, ví dụ, hoạt động, ghi chú lời giảng),
-                xem trình chiếu thử và xuất file <code>.pptx</code> tải về ngay.
+                Tổng hợp điểm số, tốc độ làm bài và tỷ lệ đúng theo từng chuyên
+                đề; mô hình AI chuyên sâu tự động phát hiện lỗ hổng kiến thức và
+                đề xuất lộ trình ôn tập cá nhân hóa.
               </p>
             </div>
 
@@ -237,7 +236,7 @@ export default async function AboutFeaturesPage() {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>AI Sinh đề, AI Slide PowerPoint, AI Chấm bài & Báo cáo AI</span>
+                <span>AI Sinh đề chuyên sâu, AI Chấm bài &amp; Báo cáo phân tích AI</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />

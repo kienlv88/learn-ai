@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { parseAssignmentQuestions } from "@/lib/questions";
-import { runGeminiJsonInteraction } from "@/lib/ai/gemini-client";
+import {
+  DEEP_GEMINI_MODEL,
+  runGeminiJsonInteraction,
+} from "@/lib/ai/gemini-client";
 import { resolveGeminiApiKeyForTeacher } from "@/lib/ai/teacher-key";
 import {
   safeParseSubmissionFeedback,
@@ -308,8 +311,9 @@ Trả JSON súc tích bằng tiếng Việt: trend_summary (3-4 câu) và weak_t
       apiKey: activeApiKey,
       input: analyticsPrompt,
       schema: STUDENT_ANALYTICS_SCHEMA,
-      thinkingLevel: "minimal",
-      timeoutMs: 18000,
+      model: DEEP_GEMINI_MODEL,
+      thinkingLevel: "high",
+      timeoutMs: 28000,
       maxRetries: 0,
       cacheTtlMs: 10 * 60 * 1000,
     });

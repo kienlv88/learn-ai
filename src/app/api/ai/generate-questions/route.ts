@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth";
-import { runGeminiJsonInteraction } from "@/lib/ai/gemini-client";
+import {
+  DEEP_GEMINI_MODEL,
+  runGeminiJsonInteraction,
+} from "@/lib/ai/gemini-client";
 import { resolveGeminiApiKeyForTeacher } from "@/lib/ai/teacher-key";
 import {
   DIFFICULTY_LABELS,
@@ -458,8 +461,9 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
       apiKey: activeApiKey,
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
-      thinkingLevel: mediaParts.length > 0 ? "low" : "minimal",
-      timeoutMs: 50000,
+      model: DEEP_GEMINI_MODEL,
+      thinkingLevel: "high",
+      timeoutMs: 60000,
       maxRetries: 1,
       cacheTtlMs: 5 * 60 * 1000,
     });

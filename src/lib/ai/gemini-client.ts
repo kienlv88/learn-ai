@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { safeParseJsonObject } from "@/lib/ai/json-utils";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEEP_GEMINI_MODEL = "gemini-4-carbon";
 
 export type GeminiJsonResult<T> = {
   data: T | null;
@@ -157,7 +158,7 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
   input: string | Array<Record<string, unknown>>;
   schema: Record<string, unknown>;
   model?: string;
-  thinkingLevel?: "minimal" | "low" | "medium";
+  thinkingLevel?: "low" | "medium" | "high" | "xhigh";
   timeoutMs?: number;
   maxRetries?: number;
   cacheTtlMs?: number;
@@ -167,7 +168,7 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
     input,
     schema,
     model = DEFAULT_GEMINI_MODEL,
-    thinkingLevel = "minimal",
+    thinkingLevel = "low",
     timeoutMs = 45000,
     maxRetries = 1,
     cacheTtlMs = 0,

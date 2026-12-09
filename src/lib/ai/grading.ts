@@ -448,7 +448,7 @@ Câu hỏi: ${JSON.stringify(targetSpecs)}`;
       apiKey: activeApiKey,
       input: inputParts,
       schema: AI_GRADING_JSON_SCHEMA,
-      thinkingLevel: hasImages ? "low" : "minimal",
+      thinkingLevel: "low",
       timeoutMs: hasImages ? 32000 : 20000,
       maxRetries: 1,
     });
