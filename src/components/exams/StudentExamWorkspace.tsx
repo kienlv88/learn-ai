@@ -162,6 +162,7 @@ export function StudentExamWorkspace({
   studentId,
   classId,
   classNameTitle,
+  classSubject = "",
   title,
   description,
   timeLimitMinutes,
@@ -177,6 +178,7 @@ export function StudentExamWorkspace({
   studentId: string;
   classId: string;
   classNameTitle: string;
+  classSubject?: string;
   title: string;
   description: string;
   timeLimitMinutes: number | null;
@@ -189,6 +191,9 @@ export function StudentExamWorkspace({
   serverIsPastDue?: boolean;
 }) {
   const router = useRouter();
+  const isMathSubject = /toán|math|hình học|đại số|giải tích/i.test(
+    classSubject.trim()
+  );
 
   const [startedAt, setStartedAt] = useState<string | null>(initialStartedAt);
   const [answers, setAnswers] = useState<Record<string, string>>(() => {
@@ -1289,13 +1294,17 @@ export function StudentExamWorkspace({
                 ) : q.question_type === "fill_blank" ? (
                   <div className="space-y-2">
                     <label className="block text-xs font-semibold text-slate-600">
-                      Nhập từ / số / công thức điền vào chỗ trống:
+                      {isMathSubject
+                        ? "Nhập từ / số / công thức điền vào chỗ trống:"
+                        : "Nhập từ / cụm từ điền vào chỗ trống:"}
                     </label>
-                    <MathFormulaToolbar
-                      getTarget={() => mathFieldRefs.current[q.id] ?? null}
-                      value={currentVal}
-                      onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
-                    />
+                    {isMathSubject && (
+                      <MathFormulaToolbar
+                        getTarget={() => mathFieldRefs.current[q.id] ?? null}
+                        value={currentVal}
+                        onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
+                      />
+                    )}
                     <input
                       ref={(el) => {
                         mathFieldRefs.current[q.id] = el;
@@ -1313,11 +1322,13 @@ export function StudentExamWorkspace({
                       Trình bày câu trả lời tự luận ngắn (hoặc đính kèm ảnh chụp vở
                       viết tay ở cột trái):
                     </label>
-                    <MathFormulaToolbar
-                      getTarget={() => mathFieldRefs.current[q.id] ?? null}
-                      value={currentVal}
-                      onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
-                    />
+                    {isMathSubject && (
+                      <MathFormulaToolbar
+                        getTarget={() => mathFieldRefs.current[q.id] ?? null}
+                        value={currentVal}
+                        onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
+                      />
+                    )}
                     <textarea
                       ref={(el) => {
                         mathFieldRefs.current[q.id] = el;

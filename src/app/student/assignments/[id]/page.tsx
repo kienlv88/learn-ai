@@ -159,6 +159,7 @@ export default async function StudentAssignmentExamPage({
       studentId={student.id}
       classId={assignment.class_id}
       classNameTitle={cls?.name ?? "Lớp học"}
+      classSubject={cls?.subject ?? ""}
       title={assignment.title}
       description={assignment.description}
       timeLimitMinutes={assignment.time_limit_minutes}
