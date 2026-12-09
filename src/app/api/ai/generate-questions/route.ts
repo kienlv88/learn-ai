@@ -443,7 +443,7 @@ Hãy phân tích chuyên sâu yêu cầu dưới đây và biên soạn chính x
 - Tổng điểm toàn bộ ${totalRequested} câu cộng lại bằng đúng 10 điểm.
 - Ghi rõ phân tích chuyên sâu của bạn (ma trận kiến thức, cách bám sát yêu cầu giáo viên) vào trường analysis_summary.
 ${detailedPrompt ? `\nMÔ TẢ CHI TIẾT YÊU CẦU CỦA GIÁO VIÊN (phân tích kỹ và tuân thủ nghiêm ngặt):\n${detailedPrompt}` : ""}
-${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extractedText.slice(0, 15000)}` : ""}`;
+${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extractedText.slice(0, 10000)}` : ""}`;
     }
 
     const inputParts: Array<Record<string, unknown>> = [
@@ -458,9 +458,10 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
       apiKey: activeApiKey,
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
-      thinkingLevel: "low",
+      thinkingLevel: mediaParts.length > 0 ? "low" : "minimal",
       timeoutMs: 50000,
       maxRetries: 1,
+      cacheTtlMs: 5 * 60 * 1000,
     });
 
     const parsed = aiResult.data;

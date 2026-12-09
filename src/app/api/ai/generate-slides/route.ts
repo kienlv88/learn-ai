@@ -270,9 +270,10 @@ Yêu cầu thiết kế sinh động, đa dạng bố cục (layout):
     apiKey,
     input: prompt,
     schema,
-    thinkingLevel: "low",
+    thinkingLevel: "minimal",
     timeoutMs: 45000,
     maxRetries: 1,
+    cacheTtlMs: 5 * 60 * 1000,
   });
 
   if (

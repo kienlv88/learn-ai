@@ -8,6 +8,7 @@ export type GeminiJsonResult<T> = {
   rawText: string;
   latencyMs: number;
   attempts: number;
+  cached?: boolean;
   error?: string;
 };
 
@@ -98,6 +99,59 @@ function extractTextFromInteraction(interaction: unknown): string {
  * Reliable Gemini Interactions API v1 JSON runner with low thinking_level for fast response,
  * timeout protection, smart retry, and bulletproof JSON parsing.
  */
+const MAX_RESPONSE_CACHE_ENTRIES = 100;
+const responseCache = new Map<
+  string,
+  { expiresAt: number; data: unknown; rawText: string }
+>();
+
+function hashStringPair(value: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0xdeadbeef;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}_${value.length}`;
+}
+
+function buildCacheKey(params: {
+  apiKey: string;
+  model: string;
+  thinkingLevel: string;
+  input: unknown;
+  schema: unknown;
+}): string {
+  const keyHash = hashStringPair(params.apiKey);
+  const payloadHash = hashStringPair(
+    JSON.stringify({
+      m: params.model,
+      t: params.thinkingLevel,
+      i: params.input,
+      s: params.schema,
+    })
+  );
+  return `${keyHash}:${payloadHash}`;
+}
+
+function isNonRetryableApiMessage(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("400") ||
+    lower.includes("401") ||
+    lower.includes("403") ||
+    lower.includes("404") ||
+    lower.includes("invalid_argument") ||
+    lower.includes("permission_denied") ||
+    lower.includes("unauthenticated") ||
+    lower.includes("api key") ||
+    lower.includes("quota")
+  );
+}
+
 export async function runGeminiJsonInteraction<T = Record<string, unknown>>(params: {
   apiKey: string;
   input: string | Array<Record<string, unknown>>;
@@ -106,18 +160,43 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
   thinkingLevel?: "minimal" | "low" | "medium";
   timeoutMs?: number;
   maxRetries?: number;
+  cacheTtlMs?: number;
 }): Promise<GeminiJsonResult<T>> {
   const {
     apiKey,
     input,
     schema,
     model = DEFAULT_GEMINI_MODEL,
-    thinkingLevel = "low",
+    thinkingLevel = "minimal",
     timeoutMs = 45000,
     maxRetries = 1,
+    cacheTtlMs = 0,
   } = params;
 
   const startedAt = Date.now();
+  const canCache =
+    cacheTtlMs > 0 &&
+    (typeof input === "string" ||
+      !input.some((part) => part?.type === "image" || part?.type === "document"));
+  const cacheKey = canCache
+    ? buildCacheKey({ apiKey, model, thinkingLevel, input, schema })
+    : "";
+
+  if (canCache && cacheKey) {
+    const hit = responseCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return {
+        data: hit.data as T,
+        rawText: hit.rawText,
+        latencyMs: Date.now() - startedAt,
+        attempts: 0,
+        cached: true,
+      };
+    }
+    if (hit) {
+      responseCache.delete(cacheKey);
+    }
+  }
   const ai = new GoogleGenAI({ apiKey });
 
   // Gemini Interactions API v1 requires array inputs to be wrapped in a `user_input` step
@@ -162,7 +241,7 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
         const firstErr = interaction.errors[0] as { message?: string; code?: string };
         lastError =
           firstErr?.message || firstErr?.code || "Gemini API trả về lỗi nội bộ";
-        if (attempt < maxRetries) {
+        if (attempt < maxRetries && !isNonRetryableApiMessage(lastError)) {
           await sleep(500);
           continue;
         }
@@ -173,6 +252,17 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
       const parsed = safeParseJsonObject<T>(rawText);
 
       if (parsed) {
+        if (canCache && cacheKey) {
+          if (responseCache.size >= MAX_RESPONSE_CACHE_ENTRIES) {
+            const oldestKey = responseCache.keys().next().value;
+            if (oldestKey) responseCache.delete(oldestKey);
+          }
+          responseCache.set(cacheKey, {
+            expiresAt: Date.now() + cacheTtlMs,
+            data: parsed,
+            rawText,
+          });
+        }
         return {
           data: parsed,
           rawText,

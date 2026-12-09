@@ -308,8 +308,10 @@ Trả JSON súc tích bằng tiếng Việt: trend_summary (3-4 câu) và weak_t
       apiKey: activeApiKey,
       input: analyticsPrompt,
       schema: STUDENT_ANALYTICS_SCHEMA,
+      thinkingLevel: "minimal",
       timeoutMs: 18000,
-      maxRetries: 1,
+      maxRetries: 0,
+      cacheTtlMs: 10 * 60 * 1000,
     });
 
     const parsed = result.data;

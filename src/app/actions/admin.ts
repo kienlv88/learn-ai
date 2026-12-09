@@ -266,7 +266,7 @@ export async function adminTestCenterGeminiKeyAction(
       properties: { ok: { type: "boolean" } },
       required: ["ok"],
     },
-    thinkingLevel: "low",
+    thinkingLevel: "minimal",
     timeoutMs: 15000,
     maxRetries: 0,
   });
