@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth";
 import {
   DEEP_GEMINI_MODEL,
+  FAST_MULTIMODAL_MODEL,
   runGeminiJsonInteraction,
 } from "@/lib/ai/gemini-client";
 import { resolveGeminiApiKeyForTeacher } from "@/lib/ai/teacher-key";
@@ -495,19 +496,44 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
       ...mediaParts,
     ];
 
-    const aiResult = await runGeminiJsonInteraction<{
+    const primaryModel =
+      mediaParts.length > 0 ? FAST_MULTIMODAL_MODEL : DEEP_GEMINI_MODEL;
+
+    let aiResult = await runGeminiJsonInteraction<{
       analysis_summary?: string;
       questions?: Array<Record<string, unknown>>;
     }>({
       apiKey: activeApiKey,
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
-      model: DEEP_GEMINI_MODEL,
-      thinkingLevel: mediaParts.length > 0 ? "low" : "medium",
-      timeoutMs: 52000,
+      model: primaryModel,
+      thinkingLevel: "low",
+      timeoutMs: mediaParts.length > 0 ? 35000 : 30000,
       maxRetries: 0,
       cacheTtlMs: 5 * 60 * 1000,
     });
+
+    // If deep model timed out or returned empty on text-only prompt, fall back to fast Flash model
+    if (
+      (!aiResult.data ||
+        !Array.isArray(aiResult.data.questions) ||
+        aiResult.data.questions.length === 0) &&
+      primaryModel !== FAST_MULTIMODAL_MODEL
+    ) {
+      aiResult = await runGeminiJsonInteraction<{
+        analysis_summary?: string;
+        questions?: Array<Record<string, unknown>>;
+      }>({
+        apiKey: activeApiKey,
+        input: inputParts,
+        schema: QUESTION_GENERATION_JSON_SCHEMA,
+        model: FAST_MULTIMODAL_MODEL,
+        thinkingLevel: "low",
+        timeoutMs: 22000,
+        maxRetries: 0,
+        cacheTtlMs: 5 * 60 * 1000,
+      });
+    }
 
     const parsed = aiResult.data;
     const items = Array.isArray(parsed?.questions) ? parsed.questions : [];

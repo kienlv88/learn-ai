@@ -3,6 +3,7 @@ import { safeParseJsonObject } from "@/lib/ai/json-utils";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 export const DEEP_GEMINI_MODEL = "gemini-4-neon";
+export const FAST_MULTIMODAL_MODEL = "gemini-3.8-flash";
 
 export type GeminiJsonResult<T> = {
   data: T | null;
