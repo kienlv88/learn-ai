@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { analyzeAndOptimizeHandwrittenPhoto } from "@/lib/image-quality";
+import { MathFormulaToolbar } from "@/components/exams/MathFormulaToolbar";
 import {
   saveDraftAnswersAction,
   startOrResumeAttemptAction,
@@ -232,6 +233,9 @@ export function StudentExamWorkspace({
   const submittingRef = useRef(false);
   const saveTimeoutRef = useRef<number | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const mathFieldRefs = useRef<
+    Record<string, HTMLTextAreaElement | HTMLInputElement | null>
+  >({});
 
   const isPastDueBeforeStart =
     !startedAt && !submissionDone && serverIsPastDue;
@@ -1286,11 +1290,19 @@ export function StudentExamWorkspace({
                     })}
                   </div>
                 ) : q.question_type === "fill_blank" ? (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-slate-600">
                       Nhập từ / số / công thức điền vào chỗ trống:
                     </label>
+                    <MathFormulaToolbar
+                      getTarget={() => mathFieldRefs.current[q.id] ?? null}
+                      value={currentVal}
+                      onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
+                    />
                     <input
+                      ref={(el) => {
+                        mathFieldRefs.current[q.id] = el;
+                      }}
                       type="text"
                       value={currentVal}
                       onChange={(e) => handleAnswerChange(q.id, e.target.value)}
@@ -1304,7 +1316,15 @@ export function StudentExamWorkspace({
                       Trình bày câu trả lời tự luận ngắn (hoặc đính kèm ảnh chụp vở
                       viết tay ở cột trái):
                     </label>
+                    <MathFormulaToolbar
+                      getTarget={() => mathFieldRefs.current[q.id] ?? null}
+                      value={currentVal}
+                      onChange={(nextVal) => handleAnswerChange(q.id, nextVal)}
+                    />
                     <textarea
+                      ref={(el) => {
+                        mathFieldRefs.current[q.id] = el;
+                      }}
                       rows={4}
                       value={currentVal}
                       onChange={(e) => handleAnswerChange(q.id, e.target.value)}
