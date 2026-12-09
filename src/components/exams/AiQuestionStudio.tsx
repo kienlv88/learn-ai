@@ -23,6 +23,10 @@ import { saveQuestionsToBankAction } from "@/app/actions/exams";
 import { analyzeAndOptimizeHandwrittenPhoto } from "@/lib/image-quality";
 import { AssignModal } from "./AssignModal";
 import {
+  EnglishListeningPlayer,
+  extractListeningScript,
+} from "./EnglishListeningPlayer";
+import {
   DIFFICULTY_LABELS,
   GRADE_LEVEL_GROUPS,
   QUESTION_TYPE_LABELS,
@@ -38,6 +42,35 @@ type ExamImagePreview = {
   warning: string | null;
 };
 
+type EnglishSkill = "listening" | "speaking" | "reading" | "writing";
+
+const ENGLISH_SKILL_OPTIONS: ReadonlyArray<{
+  id: EnglishSkill;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: "listening",
+    label: "Nghe (Listening)",
+    desc: "Tạo audio script đọc tiếng Anh & câu hỏi nghe hiểu",
+  },
+  {
+    id: "speaking",
+    label: "Nói (Speaking)",
+    desc: "Tình huống giao tiếp, cue card & rubric chấm nói",
+  },
+  {
+    id: "reading",
+    label: "Đọc (Reading)",
+    desc: "Đoạn văn đọc hiểu, True/False & từ vựng ngữ cảnh",
+  },
+  {
+    id: "writing",
+    label: "Viết (Writing)",
+    desc: "Viết lại câu, viết đoạn văn/email & bài mẫu",
+  },
+];
+
 const PROMPT_PRESETS = [
   {
     label: "Toán Lớp 3 (Lời văn thực tế)",
@@ -48,12 +81,12 @@ const PROMPT_PRESETS = [
       "Tạo đề luyện tập cho học sinh Lớp 3 theo chương trình GDPT 2018. Ngôn ngữ gần gũi, số liệu chẵn đẹp. Có 2 bài toán lời văn thực tế gắn với mua đồ dùng học tập và chia kẹo, tránh số lẻ.",
   },
   {
-    label: "Tiếng Anh Lớp 8 (Ngữ pháp & Đọc hiểu)",
+    label: "Tiếng Anh Lớp 8 (4 kỹ năng Nghe - Nói - Đọc - Viết)",
     subject: "Tiếng Anh",
     grade: "8",
-    topic: "Thì Quá khứ đơn và Quá khứ tiếp diễn",
+    topic: "Teenagers & Leisure Time (Unit 1-2)",
     prompt:
-      "Thiết kế đề kiểm tra 15 phút cho học sinh Lớp 8 kiểm tra phân biệt Past Simple vs Past Continuous, có câu chia động từ trong ngoặc và 1 câu viết lại câu tự luận ngắn kèm giải thích tiếng Việt dễ hiểu.",
+      "Thiết kế bài luyện tập tổng hợp 4 kỹ năng Tiếng Anh cho học sinh Lớp 8: có bài Nghe (hội thoại ngắn kèm câu hỏi trắc nghiệm), bài Đọc hiểu, tình huống Nói (cue card + câu hỏi phỏng vấn) và bài Viết đoạn văn ngắn có hướng dẫn chấm điểm.",
   },
   {
     label: "Toán Lớp 12 (Vận dụng THPT)",
@@ -105,6 +138,12 @@ export function AiQuestionStudio({
   const [mcqCount, setMcqCount] = useState(4);
   const [fillBlankCount, setFillBlankCount] = useState(1);
   const [shortAnswerCount, setShortAnswerCount] = useState(1);
+  const [englishSkills, setEnglishSkills] = useState<EnglishSkill[]>([
+    "listening",
+    "speaking",
+    "reading",
+    "writing",
+  ]);
   const [lectureText, setLectureText] = useState("");
   const [lectureFile, setLectureFile] = useState<File | null>(null);
   const [examImages, setExamImages] = useState<ExamImagePreview[]>([]);
@@ -180,6 +219,14 @@ export function AiQuestionStudio({
     });
   }
 
+  function toggleEnglishSkill(skill: EnglishSkill) {
+    setEnglishSkills((prev) =>
+      prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill]
+    );
+  }
+
+  const isEnglishSubject = /tiếng anh|english|anh văn/i.test(subject.trim());
+
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -223,6 +270,9 @@ export function AiQuestionStudio({
       fd.set("mcq_count", String(mcqCount));
       fd.set("fill_blank_count", String(fillBlankCount));
       fd.set("short_answer_count", String(shortAnswerCount));
+      if (isEnglishSubject && englishSkills.length > 0) {
+        fd.set("english_skills", englishSkills.join(","));
+      }
       fd.set("lecture_text", lectureText);
       if (lectureFile) {
         fd.set("lecture_file", lectureFile);
@@ -488,6 +538,72 @@ export function AiQuestionStudio({
             />
           </div>
         </div>
+
+        {/* English 4-Skill Selector (shown automatically when subject is English) */}
+        {isEnglishSubject && (
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs sm:text-sm font-bold text-sky-950">
+                  Kỹ năng Tiếng Anh cần tạo trong đề (Nghe – Nói – Đọc – Viết)
+                </h3>
+                <p className="text-[11px] text-sky-700 mt-0.5">
+                  Chọn 1 hoặc nhiều kỹ năng; bài Nghe sẽ tự động kèm Audio
+                  Script phát giọng tiếng Anh trực tiếp cho học sinh.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setEnglishSkills(
+                    englishSkills.length === 4
+                      ? []
+                      : ["listening", "speaking", "reading", "writing"]
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-white border border-sky-200 hover:bg-sky-100 text-[11px] font-semibold text-sky-800 transition cursor-pointer"
+              >
+                {englishSkills.length === 4
+                  ? "Bỏ chọn tất cả"
+                  : "Chọn cả 4 kỹ năng"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {ENGLISH_SKILL_OPTIONS.map((skill) => {
+                const active = englishSkills.includes(skill.id);
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    onClick={() => toggleEnglishSkill(skill.id)}
+                    className={`text-left rounded-xl border p-3 transition cursor-pointer ${
+                      active
+                        ? "border-sky-600 bg-white shadow-xs ring-2 ring-sky-500/15"
+                        : "border-sky-200/80 bg-white/60 hover:bg-white"
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-slate-900 flex items-center justify-between gap-2">
+                      <span>{skill.label}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                          active
+                            ? "bg-sky-600 text-white"
+                            : "bg-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {active ? "Bật" : "Tắt"}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      {skill.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Mode-specific Main Input Area */}
         {generationMode === "image" ? (
@@ -983,12 +1099,18 @@ export function AiQuestionStudio({
                 </div>
 
                 {/* Prompt */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Nội dung câu hỏi
                   </label>
+                  {extractListeningScript(q.prompt).script && (
+                    <EnglishListeningPlayer
+                      prompt={q.prompt}
+                      defaultShowTranscript
+                    />
+                  )}
                   <textarea
-                    rows={2}
+                    rows={extractListeningScript(q.prompt).script ? 4 : 2}
                     value={q.prompt}
                     onChange={(e) =>
                       updateQuestion(index, (prev) => ({

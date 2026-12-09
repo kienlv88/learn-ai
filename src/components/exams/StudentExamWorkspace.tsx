@@ -27,6 +27,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { analyzeAndOptimizeHandwrittenPhoto } from "@/lib/image-quality";
 import { MathFormulaToolbar } from "@/components/exams/MathFormulaToolbar";
+import { EnglishListeningPlayer } from "@/components/exams/EnglishListeningPlayer";
 import {
   saveDraftAnswersAction,
   startOrResumeAttemptAction,
@@ -784,9 +785,7 @@ export function StudentExamWorkspace({
                   </span>
                 </div>
 
-                <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-line">
-                  {q.prompt}
-                </p>
+                <EnglishListeningPlayer prompt={q.prompt} defaultShowTranscript={false} />
 
                 {q.question_type === "mcq" && q.options ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1256,9 +1255,7 @@ export function StudentExamWorkspace({
                   </span>
                 </div>
 
-                <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-line">
-                  {q.prompt}
-                </p>
+                <EnglishListeningPlayer prompt={q.prompt} defaultShowTranscript={false} />
 
                 {q.question_type === "mcq" && q.options ? (
                   <div className="grid grid-cols-1 gap-2.5 pt-1">

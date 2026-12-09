@@ -211,6 +211,36 @@ const QUESTION_GENERATION_JSON_SCHEMA = {
   required: ["analysis_summary", "questions"],
 };
 
+type EnglishSkill = "listening" | "speaking" | "reading" | "writing";
+
+function buildEnglishSkillGuidance(skills: EnglishSkill[]): string {
+  if (skills.length === 0) return "";
+  const lines: string[] = [
+    "CHUYÊN ĐỀ KỸ NĂNG TIẾNG ANH BẮT BUỘC (lồng ghép tự nhiên vào các câu hỏi theo cơ cấu):",
+  ];
+  if (skills.includes("listening")) {
+    lines.push(
+      "- Kỹ năng NGHE (Listening): Với câu hỏi nghe, BẮT BUỘC đặt đoạn hội thoại hoặc bài nói tiếng Anh trong cặp thẻ `[Listening Script] ... [/Listening Script]` ở đầu `prompt` (để hệ thống đọc thành tiếng cho học sinh nghe), ngay bên dưới ghi câu hỏi nghe hiểu (mcq hoặc fill_blank)."
+    );
+  }
+  if (skills.includes("speaking")) {
+    lines.push(
+      "- Kỹ năng NÓI (Speaking): Tạo bài tập thực hành nói (tình huống giao tiếp, Cue Card, phỏng vấn theo chủ đề hoặc nhận diện trọng âm/ngữ điệu); dùng `short_answer` cho bài nói tự do kèm bài nói mẫu trong `correct_answer` và `grading_rubric` chia điểm theo Pronunciation, Fluency, Vocabulary, Grammar."
+    );
+  }
+  if (skills.includes("reading")) {
+    lines.push(
+      "- Kỹ năng ĐỌC (Reading): Cung cấp đoạn văn tiếng Anh ngắn gọn, phù hợp lứa tuổi đặt trong `[Reading Passage] ... [/Reading Passage]` (hoặc lồng trong `prompt`), kèm câu hỏi đọc hiểu ý chính, chi tiết, từ vựng theo ngữ cảnh hoặc True/False."
+    );
+  }
+  if (skills.includes("writing")) {
+    lines.push(
+      "- Kỹ năng VIẾT (Writing): Tạo bài tập viết lại câu (fill_blank/short_answer) hoặc viết đoạn văn/email ngắn theo gợi ý số từ; cung cấp bài viết mẫu chuẩn trong `correct_answer` và tiêu chí chấm điểm chi tiết trong `grading_rubric`."
+    );
+  }
+  return lines.join("\n");
+}
+
 function getPedagogicalLevelGuidance(gradeLevel: string): string {
   const num = Number(gradeLevel);
   if (Number.isFinite(num) && num >= 1 && num <= 5) {
@@ -275,6 +305,15 @@ export async function POST(request: Request) {
       10,
       Math.max(0, Number(formData.get("short_answer_count") ?? 1))
     );
+
+    const rawEnglishSkills = String(formData.get("english_skills") ?? "").trim();
+    const englishSkills = rawEnglishSkills
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((s): s is EnglishSkill =>
+        ["listening", "speaking", "reading", "writing"].includes(s)
+      );
+    const englishSkillGuidance = buildEnglishSkillGuidance(englishSkills);
 
     const totalRequested = mcqCount + fillBlankCount + shortAnswerCount;
 
@@ -431,6 +470,7 @@ ${
 }
 - Tổng điểm toàn bộ các câu hỏi cộng lại bằng đúng 10 điểm.
 - Ghi rõ kết quả phân tích ảnh đề vào trường analysis_summary.
+${englishSkillGuidance ? `\n${englishSkillGuidance}` : ""}
 ${detailedPrompt ? `\nYêu cầu bổ sung của giáo viên:\n${detailedPrompt}` : ""}
 ${extractedText ? `\nTài liệu bổ sung:\n${extractedText.slice(0, 12000)}` : ""}`;
     } else {
@@ -445,6 +485,7 @@ Hãy phân tích chuyên sâu yêu cầu dưới đây và biên soạn chính x
   + ${shortAnswerCount} câu short_answer (correct_answer chuẩn + grading_rubric chia điểm rõ từng bước)
 - Tổng điểm toàn bộ ${totalRequested} câu cộng lại bằng đúng 10 điểm.
 - Ghi rõ phân tích chuyên sâu của bạn (ma trận kiến thức, cách bám sát yêu cầu giáo viên) vào trường analysis_summary.
+${englishSkillGuidance ? `\n${englishSkillGuidance}` : ""}
 ${detailedPrompt ? `\nMÔ TẢ CHI TIẾT YÊU CẦU CỦA GIÁO VIÊN (phân tích kỹ và tuân thủ nghiêm ngặt):\n${detailedPrompt}` : ""}
 ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extractedText.slice(0, 10000)}` : ""}`;
     }
