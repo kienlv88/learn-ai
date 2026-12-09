@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  LayoutGrid,
   Loader2,
   Maximize2,
   Plus,
@@ -18,10 +19,11 @@ import {
 import type {
   GeneratedDeckPayload,
   GeneratedSlideItem,
+  SlideLayoutVariant,
 } from "@/app/api/ai/generate-slides/route";
 
 type ThemePreset = {
-  id: "indigo" | "emerald" | "amber" | "slate";
+  id: "indigo" | "emerald" | "amber" | "violet" | "rose" | "slate";
   name: string;
   primaryHex: string;
   accentHex: string;
@@ -29,7 +31,6 @@ type ThemePreset = {
   cardBgHex: string;
   textHex: string;
   headerBgClass: string;
-  badgeClass: string;
   accentBorderClass: string;
 };
 
@@ -43,32 +44,51 @@ const THEME_PRESETS: ThemePreset[] = [
     cardBgHex: "EEF2FF",
     textHex: "0F172A",
     headerBgClass: "from-indigo-800 to-violet-700 text-white",
-    badgeClass: "bg-indigo-100 text-indigo-800",
     accentBorderClass: "border-indigo-500",
   },
   {
     id: "emerald",
-    name: "Xanh Ngọc Sáng tạo",
+    name: "Xanh Ngọc",
     primaryHex: "065F46",
     accentHex: "10B981",
     bgHex: "F0FDF4",
     cardBgHex: "DCFCE7",
     textHex: "0F172A",
     headerBgClass: "from-emerald-800 to-teal-700 text-white",
-    badgeClass: "bg-emerald-100 text-emerald-800",
     accentBorderClass: "border-emerald-500",
   },
   {
     id: "amber",
-    name: "Vàng Cam Nổi bật",
+    name: "Vàng Cam",
     primaryHex: "B45309",
     accentHex: "F59E0B",
     bgHex: "FFFBEB",
     cardBgHex: "FEF3C7",
     textHex: "1E293B",
     headerBgClass: "from-amber-700 to-orange-600 text-white",
-    badgeClass: "bg-amber-100 text-amber-800",
     accentBorderClass: "border-amber-500",
+  },
+  {
+    id: "violet",
+    name: "Tím Sáng tạo",
+    primaryHex: "6D28D9",
+    accentHex: "A855F7",
+    bgHex: "FAF5FF",
+    cardBgHex: "F3E8FF",
+    textHex: "1E1B4B",
+    headerBgClass: "from-purple-800 to-fuchsia-700 text-white",
+    accentBorderClass: "border-purple-500",
+  },
+  {
+    id: "rose",
+    name: "Hồng San hô",
+    primaryHex: "BE123C",
+    accentHex: "FB7185",
+    bgHex: "FFF1F2",
+    cardBgHex: "FFE4E6",
+    textHex: "1F2937",
+    headerBgClass: "from-rose-700 to-pink-600 text-white",
+    accentBorderClass: "border-rose-500",
   },
   {
     id: "slate",
@@ -79,7 +99,6 @@ const THEME_PRESETS: ThemePreset[] = [
     cardBgHex: "1E293B",
     textHex: "F8FAFC",
     headerBgClass: "from-slate-900 to-sky-900 text-white",
-    badgeClass: "bg-sky-100 text-sky-900",
     accentBorderClass: "border-sky-500",
   },
 ];
@@ -87,11 +106,319 @@ const THEME_PRESETS: ThemePreset[] = [
 const SLIDE_TYPE_LABELS: Record<GeneratedSlideItem["slideType"], string> = {
   title: "Trang bìa",
   objectives: "Mục tiêu",
-  concept: "Kiến thức trọng tâm",
-  example: "Ví dụ minh họa",
-  activity: "Hoạt động lớp",
+  concept: "Kiến thức",
+  example: "Ví dụ",
+  activity: "Tương tác",
   summary: "Tổng kết",
 };
+
+const LAYOUT_OPTIONS: Array<{ id: SlideLayoutVariant; label: string }> = [
+  { id: "cards", label: "Thẻ trực quan" },
+  { id: "two_column", label: "Chia 2 cột" },
+  { id: "steps", label: "Các bước 1-2-3" },
+  { id: "quiz", label: "Câu hỏi tương tác" },
+  { id: "summary", label: "Tổng kết" },
+];
+
+function resolveSlideLayout(
+  slide: GeneratedSlideItem,
+  idx: number
+): SlideLayoutVariant {
+  if (idx === 0 || slide.slideType === "title" || slide.layout === "title") {
+    return "title";
+  }
+  if (slide.layout) return slide.layout;
+  if (slide.slideType === "example") return "steps";
+  if (slide.slideType === "activity") return "quiz";
+  if (slide.slideType === "summary") return "summary";
+  return "cards";
+}
+
+function SlideVisualStage({
+  slide,
+  idx,
+  total,
+  deck,
+  theme,
+  teacherName,
+  subject,
+  gradeLevel,
+  isFullscreen,
+}: {
+  slide: GeneratedSlideItem;
+  idx: number;
+  total: number;
+  deck: GeneratedDeckPayload;
+  theme: ThemePreset;
+  teacherName: string;
+  subject: string;
+  gradeLevel: string;
+  isFullscreen?: boolean;
+}) {
+  const layout = resolveSlideLayout(slide, idx);
+  const isDark = theme.id === "slate";
+  const emoji = slide.emoji || (layout === "quiz" ? "⚡" : layout === "steps" ? "🧮" : "📘");
+
+  if (layout === "title") {
+    return (
+      <div
+        className={`relative aspect-video rounded-2xl border overflow-hidden shadow-lg flex flex-col justify-center items-center text-center bg-gradient-to-br ${theme.headerBgClass} ${
+          isFullscreen ? "p-10 sm:p-14" : "p-6 sm:p-8"
+        }`}
+      >
+        {/* Decorative background circles */}
+        <div className="pointer-events-none absolute -top-12 -right-12 w-48 h-48 rounded-full bg-white/10 blur-xs" />
+        <div className="pointer-events-none absolute -bottom-16 -left-16 w-56 h-56 rounded-full bg-white/10 blur-xs" />
+
+        <div className="relative z-10 space-y-3 max-w-3xl">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold uppercase tracking-wider">
+            <span>{emoji}</span>
+            <span>{deck.subtitle || `${subject} • ${gradeLevel}`}</span>
+          </div>
+
+          <h4
+            className={`font-extrabold leading-tight ${
+              isFullscreen ? "text-3xl sm:text-5xl" : "text-xl sm:text-3xl"
+            }`}
+          >
+            {slide.title}
+          </h4>
+
+          {slide.bullets.length > 0 ? (
+            <p
+              className={`opacity-90 max-w-xl mx-auto ${
+                isFullscreen ? "text-base sm:text-lg" : "text-xs sm:text-sm"
+              }`}
+            >
+              {slide.bullets[0]}
+            </p>
+          ) : null}
+
+          <div className="pt-2">
+            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-xl bg-black/20 text-xs font-semibold">
+              Giáo viên: {teacherName} • Learn AI
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const mid = Math.ceil(slide.bullets.length / 2);
+  const leftItems = slide.bullets.slice(0, mid);
+  const rightItems = slide.bullets.slice(mid);
+
+  return (
+    <div
+      className={`aspect-video rounded-2xl border overflow-hidden shadow-lg flex flex-col justify-between ${
+        isDark
+          ? "bg-slate-900 text-white border-slate-700"
+          : "bg-white text-slate-900 border-slate-200"
+      }`}
+    >
+      {/* Header Bar */}
+      <div
+        className={`px-5 py-3 bg-gradient-to-r ${theme.headerBgClass} flex items-center justify-between gap-3 shrink-0`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-base shrink-0">
+            {emoji}
+          </span>
+          <h4
+            className={`font-extrabold truncate ${
+              isFullscreen ? "text-xl sm:text-2xl" : "text-sm sm:text-lg"
+            }`}
+          >
+            {slide.title}
+          </h4>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-lg bg-black/20 text-xs font-bold shrink-0">
+          {idx + 1} / {total}
+        </span>
+      </div>
+
+      {/* Dynamic Visual Body */}
+      <div
+        className={`flex-1 overflow-y-auto flex flex-col justify-center ${
+          isFullscreen ? "p-7 sm:p-9 gap-5" : "p-4 sm:p-5 gap-3"
+        }`}
+      >
+        {layout === "two_column" ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div
+              className={`rounded-xl border p-3.5 space-y-2 ${
+                isDark
+                  ? "bg-slate-800/90 border-slate-700"
+                  : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <div
+                className="text-xs font-extrabold uppercase tracking-wider"
+                style={{ color: `#${isDark ? "38BDF8" : theme.primaryHex}` }}
+              >
+                {slide.leftTitle || "Nội dung chính"}
+              </div>
+              <ul
+                className={`space-y-1.5 ${
+                  isFullscreen ? "text-base" : "text-xs sm:text-sm"
+                }`}
+              >
+                {leftItems.map((b, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span
+                      className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: `#${theme.accentHex}` }}
+                    />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div
+              className={`rounded-xl border p-3.5 space-y-2 ${
+                isDark
+                  ? "bg-slate-800/90 border-slate-700"
+                  : "bg-indigo-50/50 border-indigo-200/70"
+              }`}
+            >
+              <div
+                className="text-xs font-extrabold uppercase tracking-wider"
+                style={{ color: `#${isDark ? "38BDF8" : theme.primaryHex}` }}
+              >
+                {slide.rightTitle || "Phân tích & Lưu ý"}
+              </div>
+              <ul
+                className={`space-y-1.5 ${
+                  isFullscreen ? "text-base" : "text-xs sm:text-sm"
+                }`}
+              >
+                {(rightItems.length > 0 ? rightItems : leftItems).map((b, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span
+                      className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: `#${theme.accentHex}` }}
+                    />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : layout === "steps" ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {slide.bullets.map((b, i) => (
+              <div
+                key={i}
+                className={`rounded-xl border p-3 flex items-start gap-3 ${
+                  isDark
+                    ? "bg-slate-800/80 border-slate-700"
+                    : "bg-slate-50/90 border-slate-200"
+                }`}
+              >
+                <span
+                  className="w-7 h-7 rounded-lg text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-xs"
+                  style={{ backgroundColor: `#${theme.primaryHex}` }}
+                >
+                  {i + 1}
+                </span>
+                <p
+                  className={`leading-snug ${
+                    isFullscreen ? "text-base" : "text-xs sm:text-sm"
+                  }`}
+                >
+                  {b}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : layout === "quiz" ? (
+          <div className="space-y-2.5">
+            {slide.bullets[0] ? (
+              <div
+                className={`rounded-xl border-2 p-3.5 font-bold ${
+                  theme.accentBorderClass
+                } ${
+                  isDark ? "bg-slate-800 text-white" : "bg-amber-50/60 text-slate-900"
+                } ${isFullscreen ? "text-lg" : "text-xs sm:text-sm"}`}
+              >
+                ❓ {slide.bullets[0]}
+              </div>
+            ) : null}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {slide.bullets.slice(1).map((opt, i) => (
+                <div
+                  key={i}
+                  className={`rounded-xl border px-3 py-2 font-medium ${
+                    isDark
+                      ? "bg-slate-800/70 border-slate-700 text-slate-100"
+                      : "bg-slate-50 border-slate-200 text-slate-800"
+                  } ${isFullscreen ? "text-base" : "text-xs"}`}
+                >
+                  {opt}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          /* cards & summary */
+          <div
+            className={`grid gap-2.5 ${
+              slide.bullets.length >= 3 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            {slide.bullets.map((b, i) => (
+              <div
+                key={i}
+                className={`rounded-xl border-t-4 border-x border-b p-3 flex items-start gap-2.5 ${
+                  theme.accentBorderClass
+                } ${
+                  isDark
+                    ? "bg-slate-800/80 border-x-slate-700 border-b-slate-700"
+                    : "bg-slate-50/80 border-x-slate-200 border-b-slate-200"
+                }`}
+              >
+                <span
+                  className="mt-1 w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: `#${theme.accentHex}` }}
+                />
+                <span
+                  className={`leading-snug ${
+                    isFullscreen ? "text-base" : "text-xs sm:text-sm"
+                  }`}
+                >
+                  {b}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Highlighted Formula / Example / Answer Callout */}
+        {slide.exampleBox?.trim() ? (
+          <div
+            className={`rounded-xl border-l-4 ${theme.accentBorderClass} px-3.5 py-2.5 font-semibold ${
+              isDark
+                ? "bg-slate-800 text-sky-100"
+                : "bg-indigo-50/70 text-slate-800"
+            } ${isFullscreen ? "text-sm sm:text-base" : "text-xs"}`}
+          >
+            <span className="font-extrabold mr-1.5">💡 Điểm nhấn:</span>
+            {slide.exampleBox}
+          </div>
+        ) : null}
+      </div>
+
+      {/* Footer */}
+      <div className="px-5 py-1.5 border-t border-slate-200/20 text-[10px] opacity-65 flex justify-between shrink-0">
+        <span>{deck.presentationTitle}</span>
+        <span>
+          {subject} • {gradeLevel}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function AiSlidesStudio({
   centerAiReady,
@@ -175,7 +502,7 @@ export function AiSlidesStudio({
         setNoticeMsg(json.notice);
       } else {
         setNoticeMsg(
-          `AI đã soạn xong ${json.deck.slides.length} slide bài giảng! Bạn có thể chỉnh sửa trực tiếp hoặc bấm Tải file PowerPoint (.pptx).`
+          `AI đã thiết kế xong ${json.deck.slides.length} slide sinh động với đa dạng bố cục! Bạn có thể đổi màu, đổi kiểu bố cục từng slide hoặc xuất file .pptx ngay.`
         );
       }
     } catch {
@@ -199,6 +526,8 @@ export function AiSlidesStudio({
     if (!deck) return;
     const newSlide: GeneratedSlideItem = {
       slideType: "concept",
+      layout: "cards",
+      emoji: "💡",
       title: "Nội dung bổ sung",
       bullets: ["Ý chính 1", "Ý chính 2", "Ý chính 3"],
       speakerNotes: "",
@@ -230,30 +559,40 @@ export function AiSlidesStudio({
 
       deck.slides.forEach((s, idx) => {
         const slide = pptx.addSlide();
+        const layout = resolveSlideLayout(s, idx);
+        const emoji = s.emoji || "📘";
         slide.background = { color: activeTheme.bgHex };
 
         if (s.speakerNotes?.trim()) {
           slide.addNotes(s.speakerNotes.trim());
         }
 
-        if (s.slideType === "title" || idx === 0) {
-          // Full colored title banner slide
+        if (layout === "title") {
           slide.background = { color: activeTheme.primaryHex };
+          // Decorative corner shapes
+          slide.addShape(pptx.ShapeType.ellipse, {
+            x: 8.2,
+            y: -0.9,
+            w: 2.8,
+            h: 2.8,
+            fill: { color: activeTheme.accentHex, transparency: 72 },
+            line: { color: activeTheme.accentHex, transparency: 100 },
+          });
           slide.addShape(pptx.ShapeType.rect, {
             x: 0,
-            y: 4.9,
+            y: 4.88,
             w: 10,
-            h: 0.72,
+            h: 0.74,
             fill: { color: activeTheme.accentHex },
             line: { color: activeTheme.accentHex },
           });
 
-          slide.addText(s.title, {
-            x: 0.8,
-            y: 1.5,
-            w: 8.4,
-            h: 1.5,
-            fontSize: 34,
+          slide.addText(`${emoji}  ${s.title}`, {
+            x: 0.7,
+            y: 1.4,
+            w: 8.6,
+            h: 1.6,
+            fontSize: 32,
             bold: true,
             color: "FFFFFF",
             align: "center",
@@ -262,15 +601,15 @@ export function AiSlidesStudio({
 
           slide.addText(deck.subtitle || `${subject} • ${gradeLevel}`, {
             x: 1.0,
-            y: 3.1,
+            y: 3.15,
             w: 8.0,
-            h: 0.7,
+            h: 0.65,
             fontSize: 18,
             color: "E2E8F0",
             align: "center",
           });
 
-          slide.addText(`Giáo viên: ${teacherName}  |  Learn AI`, {
+          slide.addText(`Giáo viên: ${teacherName}  |  Nền tảng Learn AI`, {
             x: 0.8,
             y: 5.02,
             w: 8.4,
@@ -283,22 +622,22 @@ export function AiSlidesStudio({
           return;
         }
 
-        // Top header bar
+        // Header bar
         slide.addShape(pptx.ShapeType.rect, {
           x: 0,
           y: 0,
           w: 10,
-          h: 0.95,
+          h: 0.92,
           fill: { color: activeTheme.primaryHex },
           line: { color: activeTheme.primaryHex },
         });
 
-        slide.addText(s.title, {
-          x: 0.55,
-          y: 0.14,
-          w: 8.2,
+        slide.addText(`${emoji}  ${s.title}`, {
+          x: 0.5,
+          y: 0.12,
+          w: 8.3,
           h: 0.68,
-          fontSize: 22,
+          fontSize: 21,
           bold: true,
           color: "FFFFFF",
           valign: "middle",
@@ -306,64 +645,196 @@ export function AiSlidesStudio({
 
         slide.addText(`${idx + 1}/${deck.slides.length}`, {
           x: 8.9,
-          y: 0.25,
+          y: 0.24,
           w: 0.75,
-          h: 0.45,
+          h: 0.42,
           fontSize: 12,
           bold: true,
           color: "E2E8F0",
           align: "right",
         });
 
-        // Content bullets
         const hasExample = Boolean(s.exampleBox?.trim());
-        const bulletHeight = hasExample ? 2.75 : 3.9;
+        const contentBottom = hasExample ? 3.95 : 5.05;
 
-        const bulletRuns = s.bullets.map((b) => ({
-          text: b,
-          options: {
-            bullet: true,
-            breakLine: true,
-            paraSpaceAfter: 10,
-          },
-        }));
+        if (layout === "two_column") {
+          const mid = Math.ceil(s.bullets.length / 2);
+          const left = s.bullets.slice(0, mid);
+          const right = s.bullets.slice(mid);
 
-        if (bulletRuns.length > 0) {
-          slide.addText(bulletRuns, {
-            x: 0.65,
-            y: 1.25,
-            w: 8.7,
-            h: bulletHeight,
-            fontSize: 16,
-            color: activeTheme.textHex,
-            valign: "top",
+          // Left Card
+          slide.addShape(pptx.ShapeType.roundRect, {
+            x: 0.55,
+            y: 1.15,
+            w: 4.3,
+            h: contentBottom - 1.15,
+            fill: { color: isDark ? "1E293B" : "FFFFFF" },
+            line: { color: activeTheme.accentHex, width: 1.2 },
+          });
+          slide.addText(s.leftTitle || "Nội dung chính", {
+            x: 0.75,
+            y: 1.28,
+            w: 3.9,
+            h: 0.35,
+            fontSize: 14,
+            bold: true,
+            color: isDark ? "38BDF8" : activeTheme.primaryHex,
+          });
+          slide.addText(
+            left.map((b) => ({
+              text: b,
+              options: { bullet: true, breakLine: true, paraSpaceAfter: 8 },
+            })),
+            {
+              x: 0.75,
+              y: 1.7,
+              w: 3.9,
+              h: contentBottom - 1.85,
+              fontSize: 14,
+              color: activeTheme.textHex,
+              valign: "top",
+            }
+          );
+
+          // Right Card
+          slide.addShape(pptx.ShapeType.roundRect, {
+            x: 5.15,
+            y: 1.15,
+            w: 4.3,
+            h: contentBottom - 1.15,
+            fill: { color: activeTheme.cardBgHex },
+            line: { color: activeTheme.accentHex, width: 1.2 },
+          });
+          slide.addText(s.rightTitle || "Phân tích & Lưu ý", {
+            x: 5.35,
+            y: 1.28,
+            w: 3.9,
+            h: 0.35,
+            fontSize: 14,
+            bold: true,
+            color: isDark ? "38BDF8" : activeTheme.primaryHex,
+          });
+          slide.addText(
+            (right.length > 0 ? right : left).map((b) => ({
+              text: b,
+              options: { bullet: true, breakLine: true, paraSpaceAfter: 8 },
+            })),
+            {
+              x: 5.35,
+              y: 1.7,
+              w: 3.9,
+              h: contentBottom - 1.85,
+              fontSize: 14,
+              color: activeTheme.textHex,
+              valign: "top",
+            }
+          );
+        } else if (layout === "steps") {
+          const items = s.bullets.slice(0, 4);
+          items.forEach((b, stepIdx) => {
+            const col = stepIdx % 2;
+            const row = Math.floor(stepIdx / 2);
+            const cardX = 0.55 + col * 4.55;
+            const cardY = 1.18 + row * 1.38;
+            const cardH = 1.22;
+
+            slide.addShape(pptx.ShapeType.roundRect, {
+              x: cardX,
+              y: cardY,
+              w: 4.35,
+              h: cardH,
+              fill: { color: isDark ? "1E293B" : "FFFFFF" },
+              line: { color: activeTheme.accentHex, width: 1.2 },
+            });
+            slide.addShape(pptx.ShapeType.ellipse, {
+              x: cardX + 0.16,
+              y: cardY + 0.36,
+              w: 0.48,
+              h: 0.48,
+              fill: { color: activeTheme.primaryHex },
+              line: { color: activeTheme.primaryHex },
+            });
+            slide.addText(String(stepIdx + 1), {
+              x: cardX + 0.16,
+              y: cardY + 0.36,
+              w: 0.48,
+              h: 0.48,
+              fontSize: 14,
+              bold: true,
+              color: "FFFFFF",
+              align: "center",
+              valign: "middle",
+            });
+            slide.addText(b, {
+              x: cardX + 0.76,
+              y: cardY + 0.14,
+              w: 3.45,
+              h: cardH - 0.28,
+              fontSize: 13.5,
+              color: activeTheme.textHex,
+              valign: "middle",
+            });
+          });
+        } else {
+          // cards, quiz, summary
+          const items = s.bullets.slice(0, 4);
+          items.forEach((b, cIdx) => {
+            const col = items.length >= 3 ? cIdx % 2 : 0;
+            const row = items.length >= 3 ? Math.floor(cIdx / 2) : cIdx;
+            const cardW = items.length >= 3 ? 4.35 : 8.9;
+            const cardX = 0.55 + col * 4.55;
+            const cardY = 1.18 + row * 1.35;
+
+            slide.addShape(pptx.ShapeType.roundRect, {
+              x: cardX,
+              y: cardY,
+              w: cardW,
+              h: 1.2,
+              fill: { color: isDark ? "1E293B" : "FFFFFF" },
+              line: { color: activeTheme.accentHex, width: 1.2 },
+            });
+            slide.addShape(pptx.ShapeType.rect, {
+              x: cardX,
+              y: cardY,
+              w: cardW,
+              h: 0.08,
+              fill: { color: activeTheme.accentHex },
+              line: { color: activeTheme.accentHex },
+            });
+            slide.addText(b, {
+              x: cardX + 0.2,
+              y: cardY + 0.15,
+              w: cardW - 0.4,
+              h: 0.95,
+              fontSize: 14,
+              color: activeTheme.textHex,
+              valign: "middle",
+            });
           });
         }
 
-        // Example callout box
         if (hasExample) {
           slide.addShape(pptx.ShapeType.roundRect, {
-            x: 0.65,
-            y: 4.1,
-            w: 8.7,
-            h: 1.1,
+            x: 0.55,
+            y: 4.15,
+            w: 8.9,
+            h: 0.98,
             fill: { color: activeTheme.cardBgHex },
             line: { color: activeTheme.accentHex, width: 1.5 },
           });
 
-          slide.addText(`Ví dụ / Ghi chú nổi bật: ${s.exampleBox}`, {
-            x: 0.85,
-            y: 4.2,
-            w: 8.3,
-            h: 0.9,
-            fontSize: 14,
+          slide.addText(`💡 Điểm nhấn: ${s.exampleBox}`, {
+            x: 0.75,
+            y: 4.22,
+            w: 8.5,
+            h: 0.84,
+            fontSize: 13.5,
             bold: true,
             color: isDark ? "FFFFFF" : activeTheme.primaryHex,
             valign: "middle",
           });
         }
 
-        // Subtle footer
         slide.addText(`${deck.presentationTitle} • ${subject} (${gradeLevel})`, {
           x: 0.55,
           y: 5.28,
@@ -405,7 +876,7 @@ export function AiSlidesStudio({
         />
         <span>
           {centerAiReady
-            ? "Gemini AI Trung tâm đã sẵn sàng — nhập chủ đề để AI tự động thiết kế giáo án Slide PowerPoint."
+            ? "Gemini AI Trung tâm đã sẵn sàng — tự động thiết kế Slide đa dạng bố cục (Thẻ trực quan, 2 cột, Các bước 1-2-3, Trắc nghiệm nhanh) và xuất PowerPoint (.pptx)."
             : "Trung tâm chưa cấu hình Gemini API Key — bạn vẫn có thể tạo khung Slide mẫu và chỉnh sửa hoặc nhờ Admin cài API Key."}
         </span>
       </div>
@@ -425,7 +896,7 @@ export function AiSlidesStudio({
                 Thiết lập Bài giảng AI
               </h2>
               <p className="text-xs text-slate-500">
-                Soạn tự động & xuất file .pptx
+                Soạn sinh động &amp; xuất file .pptx
               </p>
             </div>
           </div>
@@ -480,7 +951,8 @@ export function AiSlidesStudio({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Số lượng Slide: <strong className="text-indigo-700">{slideCount} slide</strong>
+              Số lượng Slide:{" "}
+              <strong className="text-indigo-700">{slideCount} slide</strong>
             </label>
             <input
               type="range"
@@ -494,7 +966,7 @@ export function AiSlidesStudio({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Phong cách màu PowerPoint
+              Phong cách màu PowerPoint (6 mẫu)
             </label>
             <div className="grid grid-cols-2 gap-2">
               {THEME_PRESETS.map((t) => (
@@ -526,7 +998,7 @@ export function AiSlidesStudio({
               rows={3}
               value={lessonNotes}
               onChange={(e) => setLessonNotes(e.target.value)}
-              placeholder="VD: Nhấn mạnh điều kiện Δ > 0, thêm 2 ví dụ giải nhanh trắc nghiệm..."
+              placeholder="VD: Nhấn mạnh điều kiện Δ > 0, thêm ví dụ trực quan & câu hỏi tương tác..."
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
             />
           </div>
@@ -575,7 +1047,7 @@ export function AiSlidesStudio({
               <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
                 Nhập tên bài học ở cột bên trái và bấm{" "}
                 <strong>Tạo bài giảng PowerPoint bằng AI</strong> để xem trước
-                từng Slide, chỉnh sửa nhanh và tải file <code>.pptx</code>.
+                từng Slide, tùy biến bố cục và tải file <code>.pptx</code>.
               </p>
             </div>
           ) : (
@@ -633,14 +1105,16 @@ export function AiSlidesStudio({
                     key={`${idx}-${s.title}`}
                     type="button"
                     onClick={() => setSelectedIdx(idx)}
-                    className={`shrink-0 w-36 text-left rounded-xl border p-2.5 transition cursor-pointer ${
+                    className={`shrink-0 w-40 text-left rounded-xl border p-2.5 transition cursor-pointer ${
                       idx === selectedIdx
                         ? "border-indigo-600 bg-indigo-50 ring-2 ring-indigo-500/30"
                         : "border-slate-200 bg-slate-50 hover:border-slate-300"
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mb-1">
-                      <span>Slide {idx + 1}</span>
+                      <span>
+                        {s.emoji || "📄"} Slide {idx + 1}
+                      </span>
                       <span className="text-indigo-600">
                         {SLIDE_TYPE_LABELS[s.slideType] ?? "Nội dung"}
                       </span>
@@ -655,102 +1129,74 @@ export function AiSlidesStudio({
               {/* Active 16:9 Slide Visual Preview */}
               {currentSlide ? (
                 <div className="space-y-4">
-                  <div
-                    className={`aspect-video rounded-2xl border overflow-hidden shadow-md flex flex-col justify-between ${
-                      activeTheme.id === "slate"
-                        ? "bg-slate-900 text-white border-slate-700"
-                        : "bg-white text-slate-900 border-slate-200"
-                    }`}
-                  >
-                    {currentSlide.slideType === "title" || selectedIdx === 0 ? (
-                      <div
-                        className={`flex-1 bg-gradient-to-br ${activeTheme.headerBgClass} p-8 flex flex-col items-center justify-center text-center gap-3`}
-                      >
-                        <span className="px-3 py-1 rounded-full bg-white/15 text-xs font-bold uppercase tracking-wider">
-                          {deck.subtitle || `${subject} • ${gradeLevel}`}
-                        </span>
-                        <h4 className="text-2xl sm:text-3xl font-extrabold max-w-2xl leading-snug">
-                          {currentSlide.title}
-                        </h4>
-                        <p className="text-xs sm:text-sm opacity-90">
-                          Giáo viên: {teacherName} • Nền tảng Learn AI
-                        </p>
-                      </div>
-                    ) : (
-                      <>
-                        <div
-                          className={`px-6 py-3.5 bg-gradient-to-r ${activeTheme.headerBgClass} flex items-center justify-between gap-3`}
-                        >
-                          <h4 className="text-base sm:text-lg font-extrabold truncate">
-                            {currentSlide.title}
-                          </h4>
-                          <span className="text-xs font-bold opacity-80 shrink-0">
-                            {selectedIdx + 1} / {deck.slides.length}
-                          </span>
-                        </div>
+                  <SlideVisualStage
+                    slide={currentSlide}
+                    idx={selectedIdx}
+                    total={deck.slides.length}
+                    deck={deck}
+                    theme={activeTheme}
+                    teacherName={teacherName}
+                    subject={subject}
+                    gradeLevel={gradeLevel}
+                  />
 
-                        <div className="flex-1 p-6 space-y-4 overflow-y-auto">
-                          <ul className="space-y-2.5 text-sm sm:text-base">
-                            {currentSlide.bullets.map((b, bIdx) => (
-                              <li
-                                key={bIdx}
-                                className="flex items-start gap-2.5 leading-relaxed"
-                              >
-                                <span
-                                  className="mt-2 w-2 h-2 rounded-full shrink-0"
-                                  style={{
-                                    backgroundColor: `#${activeTheme.accentHex}`,
-                                  }}
-                                />
-                                <span>{b}</span>
-                              </li>
-                            ))}
-                          </ul>
-
-                          {currentSlide.exampleBox?.trim() ? (
-                            <div
-                              className={`rounded-xl border-l-4 ${activeTheme.accentBorderClass} p-3.5 text-xs sm:text-sm font-medium ${
-                                activeTheme.id === "slate"
-                                  ? "bg-slate-800 text-sky-100"
-                                  : "bg-slate-50 text-slate-800"
-                              }`}
-                            >
-                              <strong className="block text-xs uppercase tracking-wider mb-1 opacity-75">
-                                Ví dụ / Ghi chú nổi bật:
-                              </strong>
-                              {currentSlide.exampleBox}
-                            </div>
-                          ) : null}
-                        </div>
-
-                        <div className="px-6 py-2 border-t border-slate-200/20 text-[11px] opacity-60 flex justify-between">
-                          <span>{deck.presentationTitle}</span>
-                          <span>{subject} • {gradeLevel}</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Inline Slide Editor */}
+                  {/* Inline Slide Editor + Layout Switcher */}
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Chỉnh sửa Slide {selectedIdx + 1}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+                        Tùy chỉnh Slide {selectedIdx + 1}
                       </span>
-                      {deck.slides.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => deleteSlide(selectedIdx)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Xóa Slide này
-                        </button>
-                      ) : null}
+
+                      <div className="flex items-center gap-2">
+                        {selectedIdx > 0 ? (
+                          <select
+                            value={resolveSlideLayout(currentSlide, selectedIdx)}
+                            onChange={(e) =>
+                              updateSlide(selectedIdx, {
+                                layout: e.target.value as SlideLayoutVariant,
+                              })
+                            }
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 focus:outline-none"
+                            title="Đổi kiểu bố cục Slide"
+                          >
+                            {LAYOUT_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                Bố cục: {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+
+                        {deck.slides.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => deleteSlide(selectedIdx)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Xóa Slide
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Biểu tượng
+                        </label>
+                        <input
+                          type="text"
+                          value={currentSlide.emoji ?? "📘"}
+                          onChange={(e) =>
+                            updateSlide(selectedIdx, { emoji: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-center text-sm focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-5">
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           Tiêu đề Slide
                         </label>
@@ -764,9 +1210,9 @@ export function AiSlidesStudio({
                         />
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-5">
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Khung Ví dụ nổi bật (tùy chọn)
+                          Khung Điểm nhấn / Công thức / Đáp án
                         </label>
                         <input
                           type="text"
@@ -776,7 +1222,7 @@ export function AiSlidesStudio({
                               exampleBox: e.target.value,
                             })
                           }
-                          placeholder="VD: Giải x² - 5x + 6 = 0..."
+                          placeholder="VD: Δ = b² - 4ac..."
                           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                         />
                       </div>
@@ -840,67 +1286,18 @@ export function AiSlidesStudio({
           </div>
 
           <div className="flex-1 flex items-center justify-center min-h-0">
-            <div
-              className={`w-full max-w-5xl aspect-video rounded-2xl border overflow-hidden shadow-2xl flex flex-col justify-between ${
-                activeTheme.id === "slate"
-                  ? "bg-slate-900 text-white border-slate-700"
-                  : "bg-white text-slate-900 border-slate-200"
-              }`}
-            >
-              {currentSlide.slideType === "title" || selectedIdx === 0 ? (
-                <div
-                  className={`flex-1 bg-gradient-to-br ${activeTheme.headerBgClass} p-10 flex flex-col items-center justify-center text-center gap-4`}
-                >
-                  <span className="px-4 py-1 rounded-full bg-white/15 text-sm font-bold uppercase tracking-wider">
-                    {deck.subtitle}
-                  </span>
-                  <h2 className="text-3xl sm:text-5xl font-extrabold max-w-3xl leading-tight">
-                    {currentSlide.title}
-                  </h2>
-                  <p className="text-sm sm:text-base opacity-90">
-                    Giáo viên: {teacherName}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div
-                    className={`px-8 py-5 bg-gradient-to-r ${activeTheme.headerBgClass} flex items-center justify-between`}
-                  >
-                    <h2 className="text-xl sm:text-2xl font-extrabold">
-                      {currentSlide.title}
-                    </h2>
-                    <span className="text-sm font-bold opacity-80">
-                      {selectedIdx + 1}/{deck.slides.length}
-                    </span>
-                  </div>
-                  <div className="flex-1 p-8 space-y-5 overflow-y-auto">
-                    <ul className="space-y-3 text-lg sm:text-xl">
-                      {currentSlide.bullets.map((b, i) => (
-                        <li key={i} className="flex items-start gap-3">
-                          <span
-                            className="mt-2.5 w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{
-                              backgroundColor: `#${activeTheme.accentHex}`,
-                            }}
-                          />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {currentSlide.exampleBox?.trim() ? (
-                      <div
-                        className={`rounded-xl border-l-4 ${activeTheme.accentBorderClass} p-4 text-base font-medium ${
-                          activeTheme.id === "slate"
-                            ? "bg-slate-800 text-sky-100"
-                            : "bg-slate-50 text-slate-800"
-                        }`}
-                      >
-                        {currentSlide.exampleBox}
-                      </div>
-                    ) : null}
-                  </div>
-                </>
-              )}
+            <div className="w-full max-w-5xl">
+              <SlideVisualStage
+                slide={currentSlide}
+                idx={selectedIdx}
+                total={deck.slides.length}
+                deck={deck}
+                theme={activeTheme}
+                teacherName={teacherName}
+                subject={subject}
+                gradeLevel={gradeLevel}
+                isFullscreen
+              />
             </div>
           </div>
 
