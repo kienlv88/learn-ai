@@ -285,10 +285,28 @@ export function AiQuestionStudio({
         method: "POST",
         body: fd,
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        error?: string;
+        questions?: StandardQuestion[];
+        source?: "gemini" | "smart_fallback";
+        analysisSummary?: string | null;
+        latencyMs?: number;
+        notice?: string;
+      } | null = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
 
-      if (!res.ok || data.error) {
-        setError(data.error ?? "Không thể sinh câu hỏi.");
+      if (!res.ok || !data || data.error) {
+        setError(
+          data?.error ??
+            (res.status >= 500
+              ? "Máy chủ xử lý quá thời gian hoặc đang quá tải. Vui lòng thử lại hoặc giảm số lượng câu hỏi/ảnh."
+              : "Không thể sinh câu hỏi.")
+        );
       } else {
         setQuestions(data.questions ?? []);
         setSourceBadge(data.source ?? "gemini");

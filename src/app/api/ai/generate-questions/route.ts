@@ -503,9 +503,9 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
       model: DEEP_GEMINI_MODEL,
-      thinkingLevel: "high",
-      timeoutMs: 60000,
-      maxRetries: 1,
+      thinkingLevel: "medium",
+      timeoutMs: 42000,
+      maxRetries: 0,
       cacheTtlMs: 5 * 60 * 1000,
     });
 
