@@ -470,7 +470,7 @@ ${
 - Nếu giáo viên yêu cầu cơ cấu số lượng (${totalRequested > 0 ? `${mcqCount} mcq, ${fillBlankCount} fill_blank, ${shortAnswerCount} short_answer` : "giữ nguyên số lượng câu như ảnh"}), hãy bám sát cơ cấu đó.`
 }
 - Tổng điểm toàn bộ các câu hỏi cộng lại bằng đúng 10 điểm.
-- Ghi rõ kết quả phân tích ảnh đề vào trường analysis_summary.
+- Viết explanation và analysis_summary súc tích (1-2 câu) để phản hồi nhanh.
 ${englishSkillGuidance ? `\n${englishSkillGuidance}` : ""}
 ${detailedPrompt ? `\nYêu cầu bổ sung của giáo viên:\n${detailedPrompt}` : ""}
 ${extractedText ? `\nTài liệu bổ sung:\n${extractedText.slice(0, 12000)}` : ""}`;
@@ -485,7 +485,7 @@ Hãy phân tích chuyên sâu yêu cầu dưới đây và biên soạn chính x
   + ${fillBlankCount} câu fill_blank (prompt có "___"; correct_answer ngắn gọn + acceptable_answers)
   + ${shortAnswerCount} câu short_answer (correct_answer chuẩn + grading_rubric chia điểm rõ từng bước)
 - Tổng điểm toàn bộ ${totalRequested} câu cộng lại bằng đúng 10 điểm.
-- Ghi rõ phân tích chuyên sâu của bạn (ma trận kiến thức, cách bám sát yêu cầu giáo viên) vào trường analysis_summary.
+- Viết explanation và analysis_summary súc tích (1-2 câu) để phản hồi nhanh.
 ${englishSkillGuidance ? `\n${englishSkillGuidance}` : ""}
 ${detailedPrompt ? `\nMÔ TẢ CHI TIẾT YÊU CẦU CỦA GIÁO VIÊN (phân tích kỹ và tuân thủ nghiêm ngặt):\n${detailedPrompt}` : ""}
 ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extractedText.slice(0, 10000)}` : ""}`;
@@ -507,8 +507,8 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
       input: inputParts,
       schema: QUESTION_GENERATION_JSON_SCHEMA,
       model: primaryModel,
-      thinkingLevel: "low",
-      timeoutMs: mediaParts.length > 0 ? 35000 : 30000,
+      thinkingLevel: primaryModel === FAST_MULTIMODAL_MODEL ? "minimal" : "low",
+      timeoutMs: mediaParts.length > 0 ? 50000 : 28000,
       maxRetries: 0,
       cacheTtlMs: 5 * 60 * 1000,
     });
@@ -528,8 +528,8 @@ ${extractedText ? `\nNội dung bài giảng / tài liệu tham chiếu:\n${extr
         input: inputParts,
         schema: QUESTION_GENERATION_JSON_SCHEMA,
         model: FAST_MULTIMODAL_MODEL,
-        thinkingLevel: "low",
-        timeoutMs: 22000,
+        thinkingLevel: "minimal",
+        timeoutMs: 24000,
         maxRetries: 0,
         cacheTtlMs: 5 * 60 * 1000,
       });

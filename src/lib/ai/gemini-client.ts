@@ -3,7 +3,7 @@ import { safeParseJsonObject } from "@/lib/ai/json-utils";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 export const DEEP_GEMINI_MODEL = "gemini-4-neon";
-export const FAST_MULTIMODAL_MODEL = "gemini-3.8-flash";
+export const FAST_MULTIMODAL_MODEL = "gemini-3.6-flash";
 
 export type GeminiJsonResult<T> = {
   data: T | null;
@@ -159,7 +159,7 @@ export async function runGeminiJsonInteraction<T = Record<string, unknown>>(para
   input: string | Array<Record<string, unknown>>;
   schema: Record<string, unknown>;
   model?: string;
-  thinkingLevel?: "low" | "medium" | "high" | "xhigh";
+  thinkingLevel?: "minimal" | "low" | "medium" | "high" | "xhigh";
   timeoutMs?: number;
   maxRetries?: number;
   cacheTtlMs?: number;
