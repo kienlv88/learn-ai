@@ -12,7 +12,6 @@ import {
   MonitorPlay,
   PhoneCall,
   Presentation,
-  ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -80,14 +79,14 @@ export default async function AboutFeaturesPage() {
 
         {/* Customer Care Hotline Banner (Featured) */}
         <section className="rounded-3xl bg-gradient-to-r from-indigo-700 via-violet-700 to-indigo-800 text-white p-6 sm:p-8 shadow-xl">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                <Headphones className="w-3.5 h-3.5" />
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+            <div className="space-y-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-amber-300 text-xs font-bold uppercase tracking-wider whitespace-nowrap">
+                <Headphones className="w-3.5 h-3.5 shrink-0" />
                 Tổng đài Chăm sóc Khách hàng 24/7
               </span>
-              <h2 className="text-xl sm:text-2xl font-extrabold">
-                Hỗ trợ tư vấn triển khai trung tâm, cài đặt & hướng dẫn sử dụng
+              <h2 className="text-lg sm:text-xl lg:text-2xl font-extrabold lg:whitespace-nowrap">
+                Hỗ trợ triển khai, cài đặt &amp; hướng dẫn sử dụng
               </h2>
               <p className="text-xs sm:text-sm text-indigo-100 leading-relaxed">
                 Đội ngũ kỹ thuật Learn AI luôn sẵn sàng hỗ trợ quý Thầy/Cô, Phụ
@@ -98,16 +97,16 @@ export default async function AboutFeaturesPage() {
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
               <a
                 href="tel:0988442977"
-                className="inline-flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-white text-indigo-900 hover:bg-indigo-50 transition shadow-md"
+                className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-white text-indigo-900 hover:bg-indigo-50 transition shadow-md whitespace-nowrap"
               >
                 <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                   <PhoneCall className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                     Số điện thoại CSKH
                   </span>
-                  <span className="text-lg font-extrabold tracking-wide text-slate-900">
+                  <span className="text-lg font-extrabold tracking-wide text-slate-900 whitespace-nowrap">
                     0988 442 977
                   </span>
                 </div>
@@ -117,16 +116,16 @@ export default async function AboutFeaturesPage() {
                 href="https://zalo.me/0988442977"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white transition shadow-md"
+                className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white transition shadow-md whitespace-nowrap"
               >
                 <div className="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
                   <MessageCircle className="w-5 h-5" />
                 </div>
                 <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-wider text-sky-100">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-sky-100 whitespace-nowrap">
                     Zalo Hỗ trợ
                   </span>
-                  <span className="text-lg font-extrabold tracking-wide">
+                  <span className="text-lg font-extrabold tracking-wide whitespace-nowrap">
                     0988 442 977
                   </span>
                 </div>
@@ -142,7 +141,7 @@ export default async function AboutFeaturesPage() {
               Tính năng nổi bật của hệ thống Learn AI
             </h2>
             <p className="text-xs sm:text-sm text-slate-500">
-              Thiết kế tối ưu cho cả Quản trị Trung tâm, Giáo viên và Học sinh
+              Thiết kế tối ưu cho Giáo viên và Học sinh trong dạy và học trực tuyến
             </p>
           </div>
 
@@ -221,47 +220,11 @@ export default async function AboutFeaturesPage() {
                 nộp bài ngay trong hệ thống.
               </p>
             </div>
-
-            {/* 6. Admin Center & Tuition Management */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-slate-900">
-                Quản trị Trung tâm & Phân quyền chặt chẽ
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Admin quản lý toàn bộ tài khoản Giáo viên & Học sinh, cấu hình 1
-                API Key AI dùng chung toàn trung tâm; theo dõi điểm danh, học
-                phí và báo cáo phân tích năng lực học sinh bằng AI.
-              </p>
-            </div>
           </div>
         </section>
 
         {/* Role Summary */}
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3">
-            <div className="flex items-center gap-2 text-violet-700 font-bold text-sm">
-              <ShieldCheck className="w-5 h-5" />
-              <span>Dành cho Quản trị Trung tâm (Admin)</span>
-            </div>
-            <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Cấp mới, đổi mật khẩu, xóa tài khoản Giáo viên & Học sinh</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Cài đặt 1 Gemini API Key chung cho toàn trung tâm</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Giám sát toàn bộ lớp học & sĩ số</span>
-              </li>
-            </ul>
-          </div>
-
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3">
             <div className="flex items-center gap-2 text-indigo-700 font-bold text-sm">
               <BookOpen className="w-5 h-5" />
