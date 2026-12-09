@@ -1,22 +1,52 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Eye, EyeOff, Pause, Play, Square, Volume2 } from "lucide-react";
 
-const SCRIPT_REGEX =
-  /\[(Listening Script|Audio Script)\]([\s\S]*?)\[\/\1\]/i;
+const CLOSED_SCRIPT_REGEX =
+  /\[(Listening Script|Audio Script|Transcript)\]([\s\S]*?)\[\/\1\]/i;
+
+const OPEN_TAG_SCRIPT_REGEX =
+  /\[(Listening Script|Audio Script|Transcript)\]\s*([\s\S]*?)(?=\n\s*(?:\d+[\.\)]|Câu\s+\d+|Question\s+\d+)|$)/i;
+
+const LABEL_SCRIPT_REGEX =
+  /(?:^|\n)\s*\*{0,2}(?:Listening Script|Audio Script|Transcript)\*{0,2}\s*:\s*\n?([\s\S]*?)(?=\n\s*(?:\d+[\.\)]|Câu\s+\d+|Question\s+\d+)|$)/i;
 
 export function extractListeningScript(prompt: string): {
   script: string | null;
   cleanedPrompt: string;
 } {
-  const match = prompt.match(SCRIPT_REGEX);
-  if (!match) {
-    return { script: null, cleanedPrompt: prompt };
+  const closedMatch = prompt.match(CLOSED_SCRIPT_REGEX);
+  if (closedMatch) {
+    const script = closedMatch[2].trim();
+    const cleanedPrompt = prompt.replace(CLOSED_SCRIPT_REGEX, "").trim();
+    return { script: script || null, cleanedPrompt };
   }
-  const script = match[2].trim();
-  const cleanedPrompt = prompt.replace(SCRIPT_REGEX, "").trim();
-  return { script: script || null, cleanedPrompt };
+
+  const openMatch = prompt.match(OPEN_TAG_SCRIPT_REGEX);
+  if (openMatch && openMatch[2].trim().length > 10) {
+    const script = openMatch[2].trim();
+    const cleanedPrompt = prompt.replace(OPEN_TAG_SCRIPT_REGEX, "").trim();
+    return { script, cleanedPrompt };
+  }
+
+  const labelMatch = prompt.match(LABEL_SCRIPT_REGEX);
+  if (labelMatch && labelMatch[1].trim().length > 10) {
+    const script = labelMatch[1].trim();
+    const cleanedPrompt = prompt.replace(LABEL_SCRIPT_REGEX, "").trim();
+    return { script, cleanedPrompt };
+  }
+
+  return { script: null, cleanedPrompt: prompt };
+}
+
+function cleanTextForSpeech(text: string): string {
+  return text
+    .replace(/\*\*/g, "")
+    .replace(/__/g, "")
+    .replace(/`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function EnglishListeningPlayer({
@@ -34,12 +64,29 @@ export function EnglishListeningPlayer({
   const [paused, setPaused] = useState(false);
   const [rate, setRate] = useState<0.85 | 1>(0.85);
   const [showTranscript, setShowTranscript] = useState(defaultShowTranscript);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const speakTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+    // Preload voices list on Chrome/Edge
+    window.speechSynthesis.getVoices();
+    const onVoicesChanged = () => {
+      window.speechSynthesis.getVoices();
+    };
+    window.speechSynthesis.addEventListener?.("voiceschanged", onVoicesChanged);
+
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
+      if (speakTimerRef.current !== null) {
+        window.clearTimeout(speakTimerRef.current);
       }
+      window.speechSynthesis.removeEventListener?.(
+        "voiceschanged",
+        onVoicesChanged
+      );
+      window.speechSynthesis.cancel();
     };
   }, []);
 
@@ -52,37 +99,72 @@ export function EnglishListeningPlayer({
   }
 
   function handlePlayOrResume() {
+    setAudioError(null);
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setAudioError(
+        "Trình duyệt này chưa hỗ trợ phát giọng nói. Hãy mở bằng Chrome hoặc Edge."
+      );
       return;
     }
+
     const synth = window.speechSynthesis;
-    if (paused) {
+    if (paused && synth.paused) {
       synth.resume();
       setPaused(false);
       setSpeaking(true);
       return;
     }
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(script ?? "");
-    utterance.lang = "en-US";
-    utterance.rate = rate;
-    const voices = synth.getVoices();
-    const enVoice =
-      voices.find((v) => v.lang.startsWith("en-US")) ??
-      voices.find((v) => v.lang.startsWith("en"));
-    if (enVoice) utterance.voice = enVoice;
 
-    utterance.onend = () => {
-      setSpeaking(false);
+    if (speakTimerRef.current !== null) {
+      window.clearTimeout(speakTimerRef.current);
+    }
+    synth.cancel();
+
+    const spokenText = cleanTextForSpeech(script ?? "");
+    if (!spokenText) {
+      setAudioError("Không có nội dung lời thoại tiếng Anh để phát.");
+      return;
+    }
+
+    // Small delay after synth.cancel() avoids Chrome/Edge silent-speak bug
+    speakTimerRef.current = window.setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(spokenText);
+      utterance.lang = "en-US";
+      utterance.rate = rate;
+      utterance.volume = 1;
+
+      const voices = synth.getVoices();
+      const enVoice =
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-us")) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith("en-gb")) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+      if (enVoice) {
+        utterance.voice = enVoice;
+      }
+
+      utterance.onstart = () => {
+        setSpeaking(true);
+        setPaused(false);
+      };
+      utterance.onend = () => {
+        setSpeaking(false);
+        setPaused(false);
+      };
+      utterance.onerror = (ev) => {
+        setSpeaking(false);
+        setPaused(false);
+        if (ev.error !== "interrupted" && ev.error !== "canceled") {
+          setAudioError(
+            "Không thể phát âm thanh trên trình duyệt này. Vui lòng bật loa hoặc bấm 'Xem lời thoại'."
+          );
+        }
+      };
+
+      setSpeaking(true);
       setPaused(false);
-    };
-    utterance.onerror = () => {
-      setSpeaking(false);
-      setPaused(false);
-    };
-    setSpeaking(true);
-    setPaused(false);
-    synth.speak(utterance);
+      synth.resume();
+      synth.speak(utterance);
+    }, 60);
   }
 
   function handlePause() {
@@ -95,6 +177,9 @@ export function EnglishListeningPlayer({
   }
 
   function handleStop() {
+    if (speakTimerRef.current !== null) {
+      window.clearTimeout(speakTimerRef.current);
+    }
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       return;
     }
@@ -172,6 +257,10 @@ export function EnglishListeningPlayer({
             </button>
           </div>
         </div>
+
+        {audioError && (
+          <p className="text-xs font-medium text-red-600">{audioError}</p>
+        )}
 
         {showTranscript && (
           <div className="rounded-lg bg-white border border-sky-100 p-3 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
