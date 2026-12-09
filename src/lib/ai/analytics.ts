@@ -312,8 +312,8 @@ Trả JSON súc tích bằng tiếng Việt: trend_summary (3-4 câu) và weak_t
       input: analyticsPrompt,
       schema: STUDENT_ANALYTICS_SCHEMA,
       model: DEEP_GEMINI_MODEL,
-      thinkingLevel: "medium",
-      timeoutMs: 22000,
+      thinkingLevel: "low",
+      timeoutMs: 25000,
       maxRetries: 0,
       cacheTtlMs: 10 * 60 * 1000,
     });

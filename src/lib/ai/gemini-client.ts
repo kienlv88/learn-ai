@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { safeParseJsonObject } from "@/lib/ai/json-utils";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-export const DEEP_GEMINI_MODEL = "gemini-4-carbon";
+export const DEEP_GEMINI_MODEL = "gemini-4-neon";
 
 export type GeminiJsonResult<T> = {
   data: T | null;
