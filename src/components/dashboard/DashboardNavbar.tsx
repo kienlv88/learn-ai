@@ -114,13 +114,6 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
           {/* Left: Standout Learn AI Brand Logo */}
           <BrandLogo
             href={isAdmin ? "/admin" : isTeacher ? "/teacher" : "/student"}
-            subtitle={
-              isAdmin
-                ? "Quản trị Trung tâm"
-                : isTeacher
-                  ? "Không gian Giáo viên"
-                  : "Không gian Học sinh"
-            }
             size="md"
           />
 
