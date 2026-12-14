@@ -73,7 +73,31 @@ const VOICE_AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   echoCancellation: true,
   noiseSuppression: true,
   autoGainControl: true,
+  channelCount: 1,
+  sampleRate: 48000,
 };
+
+function optimizeSenderParams(sender: RTCPeerConnection extends never ? never : RTCRtpSender) {
+  try {
+    const kind = sender.track?.kind;
+    if (!kind || typeof sender.getParameters !== "function") return;
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) {
+      params.encodings = [{}];
+    }
+    if (kind === "audio") {
+      params.encodings[0].maxBitrate = 48_000;
+      (params.encodings[0] as RTCRtpEncodingParameters & { priority?: string }).priority = "high";
+    } else if (kind === "video") {
+      params.encodings[0].maxBitrate = 1_500_000;
+      params.encodings[0].maxFramerate = 24;
+      params.degradationPreference = "maintain-framerate";
+    }
+    sender.setParameters(params).catch(() => {});
+  } catch {
+    // Ignore unsupported browser encoding parameters
+  }
+}
 
 function createSyntheticVideoTrack(
   fullName: string,
@@ -181,7 +205,7 @@ function createScreenWithCameraPipTrack(
     const sw = screenVideo.videoWidth || 1280;
     const sh = screenVideo.videoHeight || 720;
     if (sw > 0 && sh > 0) {
-      const targetW = Math.min(1920, sw);
+      const targetW = Math.min(1280, sw);
       const targetH = Math.round((targetW * sh) / sw);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
@@ -236,9 +260,12 @@ function createScreenWithCameraPipTrack(
     }
   };
 
-  const intervalId = window.setInterval(drawFrame, 33);
-  const outStream = canvas.captureStream(30);
+  const intervalId = window.setInterval(drawFrame, 42);
+  const outStream = canvas.captureStream(24);
   const track = outStream.getVideoTracks()[0];
+  if (track && "contentHint" in track) {
+    track.contentHint = "detail";
+  }
 
   return {
     track,
@@ -716,18 +743,33 @@ export function VirtualClassroom({
       const existing = pcsRef.current.get(remotePeerId);
       if (existing) return existing;
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({
+        iceServers: ICE_SERVERS,
+        bundlePolicy: "max-bundle",
+        iceCandidatePoolSize: 4,
+      });
       pcsRef.current.set(remotePeerId, pc);
 
-      // Attach local audio & video tracks
+      // Attach local audio & video tracks with low-latency encoding params
       const stream = localStreamRef.current;
       if (stream) {
         stream.getTracks().forEach((track) => {
-          pc.addTrack(track, stream);
+          const sender = pc.addTrack(track, stream);
+          optimizeSenderParams(sender);
         });
       }
 
       pc.ontrack = (event) => {
+        try {
+          const receiver = event.receiver as RTCRtpReceiver & {
+            playoutDelayHint?: number;
+          };
+          if (receiver && "playoutDelayHint" in receiver) {
+            receiver.playoutDelayHint = 0.05;
+          }
+        } catch {
+          // Ignore unsupported playoutDelayHint
+        }
         const [inboundStream] = event.streams;
         if (inboundStream) {
           setRemoteStreams((prev) => ({
@@ -1444,19 +1486,32 @@ export function VirtualClassroom({
 
     try {
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
+        video: {
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+          frameRate: { ideal: 24, max: 30 },
+        },
         audio: false,
       });
       const rawScreenTrack = displayStream.getVideoTracks()[0];
       if (!rawScreenTrack || !localStreamRef.current) return;
+      if ("contentHint" in rawScreenTrack) {
+        rawScreenTrack.contentHint = "detail";
+      }
 
       screenStreamRef.current = displayStream;
       rawScreenTrack.onended = () => {
         stopScreenShare();
       };
 
+      const hasLiveCam =
+        isTeacher &&
+        Boolean(cameraTrackRef.current) &&
+        cameraTrackRef.current?.enabled &&
+        cameraTrackRef.current?.readyState === "live";
+
       let outgoingTrack: MediaStreamTrack = rawScreenTrack;
-      if (isTeacher) {
+      if (hasLiveCam) {
         const pip = createScreenWithCameraPipTrack(
           displayStream,
           cameraTrackRef.current
@@ -1471,7 +1526,12 @@ export function VirtualClassroom({
 
       pcsRef.current.forEach((pc) => {
         const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-        sender?.replaceTrack(outgoingTrack).catch(() => {});
+        if (sender) {
+          sender
+            .replaceTrack(outgoingTrack)
+            .then(() => optimizeSenderParams(sender))
+            .catch(() => {});
+        }
       });
 
       setScreenSharing(true);
