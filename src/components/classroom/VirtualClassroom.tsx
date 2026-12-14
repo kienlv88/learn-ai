@@ -10,9 +10,11 @@ import {
   Download,
   Link2,
   Loader2,
+  Maximize2,
   MessageSquare,
   Mic,
   MicOff,
+  Minimize2,
   MonitorUp,
   MonitorX,
   PhoneOff,
@@ -296,7 +298,29 @@ function VideoTile({
   camOn: boolean;
   screenSharing: boolean;
 }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [isTileFullscreen, setIsTileFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsTileFullscreen(document.fullscreenElement === containerRef.current);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement === containerRef.current) {
+        await document.exitFullscreen();
+      } else if (containerRef.current?.requestFullscreen) {
+        await containerRef.current.requestFullscreen();
+      }
+    } catch {
+      // Ignore fullscreen permission error
+    }
+  }
 
   useEffect(() => {
     const el = videoRef.current;
@@ -320,13 +344,14 @@ function VideoTile({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden bg-black border ${
+      ref={containerRef}
+      className={`relative rounded-2xl overflow-hidden bg-slate-950 border ${
         screenSharing
-          ? "border-amber-400 ring-2 ring-amber-400/30"
+          ? "border-amber-400/80 ring-2 ring-amber-400/25"
           : role === "teacher"
-            ? "border-indigo-500/60"
+            ? "border-indigo-500/40 ring-1 ring-white/10"
             : "border-slate-700"
-      } w-full flex-1 min-h-0 flex items-center justify-center shadow-lg`}
+      } w-full flex-1 min-h-0 flex items-center justify-center shadow-2xl`}
     >
       <video
         ref={videoRef}
@@ -356,22 +381,44 @@ function VideoTile({
         </div>
       ) : null}
 
-      {/* Top badges */}
-      <div className="absolute top-3 left-3 flex items-center gap-1.5">
-        <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold backdrop-blur-md ${
-            role === "teacher"
-              ? "bg-indigo-600/90 text-white"
-              : "bg-emerald-600/90 text-white"
-          }`}
-        >
-          {role === "teacher" ? "Giáo viên" : "Học sinh"}
-        </span>
-        {screenSharing ? (
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-slate-950">
-            Đang chia sẻ màn hình
+      {/* Top badges & fullscreen action */}
+      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold backdrop-blur-md ${
+              role === "teacher"
+                ? "bg-indigo-600/90 text-white"
+                : "bg-emerald-600/90 text-white"
+            }`}
+          >
+            {role === "teacher" ? "Giáo viên" : "Học sinh"}
           </span>
-        ) : null}
+          {screenSharing ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400 text-slate-950 shadow-sm">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+              Đang chia sẻ màn hình
+            </span>
+          ) : null}
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 backdrop-blur-md border border-white/15 text-white text-[11px] font-semibold transition cursor-pointer"
+          title={isTileFullscreen ? "Thu gọn" : "Phóng toàn màn hình"}
+        >
+          {isTileFullscreen ? (
+            <>
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Thu gọn</span>
+            </>
+          ) : (
+            <>
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Toàn màn hình</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Bottom name & mic status */}

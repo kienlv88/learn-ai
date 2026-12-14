@@ -1228,17 +1228,23 @@ export function ClassroomSimulationStage({
           } flex flex-col gap-2.5 min-h-0`}
         >
           {/* Interactive Smartboard */}
-          <div className="rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-[4px] border-amber-800/80 shadow-2xl p-2.5 sm:p-3 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/50 pb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
-                <MonitorPlay className="w-3.5 h-3.5 text-emerald-400" />
+          <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/70 border border-emerald-500/30 ring-1 ring-white/10 shadow-2xl p-2.5 sm:p-3.5 flex flex-col justify-between flex-1 min-h-0 relative overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shadow-inner">
+                <MonitorPlay className="w-4 h-4 text-emerald-400" />
               </div>
               <div>
-                <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300 block leading-tight">
-                  Bảng Lớp Thông Minh — {classNameTitle}
-                </span>
-                <span className="text-[10px] text-emerald-200/70">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300 block leading-tight">
+                    Bảng Lớp Thông Minh — {classNameTitle}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[9px] font-bold text-emerald-300 uppercase">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    Live
+                  </span>
+                </div>
+                <span className="text-[10px] text-slate-400">
                   GV: {teacherInfo.full_name} • {onlineSet.size} đang trực tuyến
                 </span>
               </div>

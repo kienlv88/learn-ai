@@ -5,9 +5,12 @@ import {
   Eraser,
   Hand,
   Highlighter,
+  Maximize2,
+  Minimize2,
   PenTool,
   Radio,
   RotateCw,
+  Sparkles,
   Type,
   Undo2,
   X,
@@ -22,6 +25,7 @@ export type BoardAnnotationItem =
       color: string;
       width: number;
       opacity?: number;
+      isLaser?: boolean;
       points: Array<{ x: number; y: number }>;
     }
   | {
@@ -39,7 +43,7 @@ export type BoardViewportState = {
   rotationDeg: number;
 };
 
-type BoardTool = "pan" | "pen" | "highlighter" | "text";
+type BoardTool = "pan" | "pen" | "highlighter" | "text" | "laser";
 
 const COLOR_OPTIONS = [
   { label: "Đỏ chấm bài", value: "#ef4444" },
@@ -85,9 +89,17 @@ function drawAnnotationsOnCanvas(
     if (item.kind === "stroke") {
       if (item.points.length === 0) continue;
       ctx.save();
-      ctx.strokeStyle = item.color;
-      ctx.globalAlpha = item.opacity ?? 1;
-      ctx.lineWidth = item.width;
+      if (item.isLaser) {
+        ctx.shadowColor = "#fb7185";
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = "#f43f5e";
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 4;
+      } else {
+        ctx.strokeStyle = item.color;
+        ctx.globalAlpha = item.opacity ?? 1;
+        ctx.lineWidth = item.width;
+      }
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
@@ -103,6 +115,17 @@ function drawAnnotationsOnCanvas(
         }
       }
       ctx.stroke();
+
+      if (item.isLaser) {
+        const tip = item.points[item.points.length - 1];
+        ctx.beginPath();
+        ctx.arc(tip.x * w, tip.y * h, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#f43f5e";
+        ctx.stroke();
+      }
       ctx.restore();
     } else if (item.kind === "text") {
       ctx.save();
@@ -175,6 +198,16 @@ export function SharedPaperBoardCanvas({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const [followTeacher, setFollowTeacher] = useState<boolean>(true);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsFullscreen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isFullscreen]);
 
   const [pendingTextPos, setPendingTextPos] = useState<{
     x: number;
@@ -371,9 +404,10 @@ export function SharedPaperBoardCanvas({
     const stroke: BoardAnnotationItem = {
       id: crypto.randomUUID(),
       kind: "stroke",
-      color: tool === "highlighter" ? "#facc15" : color,
-      width: tool === "highlighter" ? 16 : strokeWidth,
+      color: tool === "highlighter" ? "#facc15" : tool === "laser" ? "#f43f5e" : color,
+      width: tool === "highlighter" ? 16 : tool === "laser" ? 4 : strokeWidth,
       opacity: tool === "highlighter" ? 0.42 : 1,
+      isLaser: tool === "laser",
       points: [pt],
     };
     activeStrokeRef.current = stroke;
@@ -387,10 +421,13 @@ export function SharedPaperBoardCanvas({
 
     const pt = getNormalizedPoint(e);
     activeStrokeRef.current.points.push(pt);
+    if (activeStrokeRef.current.isLaser && activeStrokeRef.current.points.length > 14) {
+      activeStrokeRef.current.points.shift();
+    }
     redrawAll();
 
     const now = Date.now();
-    if (onLiveStroke && now - lastStrokeEmitRef.current >= 55) {
+    if (onLiveStroke && now - lastStrokeEmitRef.current >= 45) {
       lastStrokeEmitRef.current = now;
       onLiveStroke({
         ...activeStrokeRef.current,
@@ -411,6 +448,10 @@ export function SharedPaperBoardCanvas({
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
     onLiveStroke?.(null);
+    if (finished.kind === "stroke" && finished.isLaser) {
+      redrawAll();
+      return;
+    }
     onChangeAnnotations([...annotations, finished]);
   }
 
@@ -446,9 +487,15 @@ export function SharedPaperBoardCanvas({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md p-3 sm:p-5 flex flex-col gap-2.5"
+          : "space-y-1.5"
+      }
+    >
       {/* Compact Single-Row Toolbar: Teacher Drawing Tools + Inline Zoom & Pan */}
-      <div className="flex items-center justify-between gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden rounded-lg bg-slate-950/80 border border-emerald-800/60 px-2 py-1">
+      <div className="flex items-center justify-between gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden rounded-xl bg-slate-900/90 backdrop-blur-md border border-white/10 shadow-lg px-2.5 py-1.5">
         <div className="flex items-center gap-1 shrink-0">
           {isTeacher ? (
             <>
@@ -492,6 +539,20 @@ export function SharedPaperBoardCanvas({
               >
                 <Type className="w-3 h-3" />
                 <span>Chữ</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTool("laser")}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                  tool === "laser"
+                    ? "bg-rose-600 text-white shadow-xs ring-1 ring-rose-300/60"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                }`}
+                title="Con trỏ Laser chỉ điểm trực tiếp (tự biến mất khi nhả chuột)"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Laser</span>
               </button>
             </>
           ) : (
@@ -634,6 +695,29 @@ export function SharedPaperBoardCanvas({
             <RotateCw className="w-3 h-3" />
             <span>Xoay</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+              isFullscreen
+                ? "bg-emerald-500 text-slate-950 font-bold"
+                : "bg-slate-800 hover:bg-slate-700 text-slate-200"
+            }`}
+            title={isFullscreen ? "Thu gọn (Esc)" : "Phóng toàn màn hình bảng chiếu"}
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-3 h-3" />
+                <span>Thu gọn</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3 h-3" />
+                <span>Toàn màn hình</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
@@ -644,7 +728,11 @@ export function SharedPaperBoardCanvas({
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
-        className={`relative flex items-center justify-center w-full overflow-hidden rounded-xl bg-slate-950/90 border border-emerald-700/50 p-1.5 min-h-[260px] sm:min-h-[340px] lg:h-[calc(100vh-15rem)] max-h-[72vh] select-none ${
+        className={`relative flex items-center justify-center w-full overflow-hidden rounded-xl bg-slate-950/95 border border-white/10 p-1.5 select-none ${
+          isFullscreen
+            ? "flex-1 min-h-0"
+            : "min-h-[260px] sm:min-h-[340px] lg:h-[calc(100vh-15rem)] max-h-[72vh]"
+        } ${
           tool === "pan"
             ? isPanning
               ? "cursor-grabbing"
@@ -666,7 +754,11 @@ export function SharedPaperBoardCanvas({
               alt={caption}
               onLoad={redrawAll}
               draggable={false}
-              className="block w-auto max-w-full object-contain select-none max-h-[240px] sm:max-h-[320px] lg:max-h-[calc(100vh-16rem)]"
+              className={`block w-auto max-w-full object-contain select-none ${
+                isFullscreen
+                  ? "max-h-[calc(100vh-7rem)]"
+                  : "max-h-[240px] sm:max-h-[320px] lg:max-h-[calc(100vh-16rem)]"
+              }`}
             />
 
             <canvas
