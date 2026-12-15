@@ -169,6 +169,26 @@ export async function deleteBankQuestionAction(
   revalidatePath("/teacher/question-bank");
 }
 
+export async function deleteAllBankQuestionsAction(): Promise<{
+  error?: string;
+}> {
+  const teacher = await requireRole("teacher");
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("question_bank")
+    .delete()
+    .eq("teacher_id", teacher.id);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/teacher");
+  revalidatePath("/teacher/question-bank");
+  return {};
+}
+
 export async function createAssignmentAction(input: {
   classIds: string[];
   title: string;

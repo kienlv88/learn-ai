@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  deleteAllBankQuestionsAction,
   deleteBankQuestionAction,
   upsertSingleQuestionAction,
 } from "@/app/actions/exams";
@@ -92,6 +93,8 @@ export function QuestionBankManager({
   );
   const [savingEditor, setSavingEditor] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [confirmDeleteAllOpen, setConfirmDeleteAllOpen] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
 
   const uniqueSubjects = useMemo(
     () => Array.from(new Set(initialQuestions.map((q) => q.subject))),
@@ -216,6 +219,20 @@ export function QuestionBankManager({
     router.refresh();
   }
 
+  async function handleDeleteAll() {
+    setDeletingAll(true);
+    const res = await deleteAllBankQuestionsAction();
+    setDeletingAll(false);
+    if (!res.error) {
+      setSelectedIds([]);
+      setConfirmDeleteAllOpen(false);
+      router.refresh();
+    } else {
+      setEditorError(res.error);
+      setConfirmDeleteAllOpen(false);
+    }
+  }
+
   const difficultyBadgeColor: Record<QuestionDifficulty, string> = {
     nhan_biet: "bg-emerald-100 text-emerald-700",
     thong_hieu: "bg-sky-100 text-sky-700",
@@ -237,6 +254,17 @@ export function QuestionBankManager({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {initialQuestions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteAllOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-semibold shadow-2xs transition cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              Xóa tất cả
+            </button>
+          )}
+
           <button
             type="button"
             onClick={openNewModal}
@@ -255,6 +283,60 @@ export function QuestionBankManager({
           </Link>
         </div>
       </div>
+
+      {/* Confirm Delete All Modal */}
+      {confirmDeleteAllOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Xóa toàn bộ bài tập trong Thư viện?
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
+                  Hành động này sẽ xóa vĩnh viễn{" "}
+                  <strong className="text-rose-700">
+                    {initialQuestions.length} câu hỏi / bài tập
+                  </strong>{" "}
+                  hiện có trong Thư viện của bạn và không thể khôi phục.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={() => setConfirmDeleteAllOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={handleDeleteAll}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {deletingAll ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Đang xóa...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Xác nhận xóa tất cả
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm space-y-3">
