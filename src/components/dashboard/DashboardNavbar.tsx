@@ -101,7 +101,7 @@ export function DashboardNavbar({ profile }: { profile: UserProfile }) {
   const initials = getInitials(profile.full_name);
 
   return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
+    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="h-16 flex items-center justify-between gap-3">
           {/* Left: Standout Learn AI Brand Logo */}

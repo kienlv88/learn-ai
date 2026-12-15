@@ -6,6 +6,7 @@ import {
   Clock,
   Database,
   EyeOff,
+  Printer,
   Send,
   Sparkles,
   Trash2,
@@ -181,6 +182,15 @@ export default async function TeacherAssignmentsPage() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 self-end lg:self-center">
+                  <Link
+                    href={`/teacher/assignments/${item.id}/print`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition"
+                    title="Xem trước & In đề bài khổ A4"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    In đề
+                  </Link>
+
                   <form
                     action={toggleAssignmentStatusAction.bind(
                       null,
