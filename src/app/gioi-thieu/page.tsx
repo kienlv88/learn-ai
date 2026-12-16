@@ -37,11 +37,11 @@ export default async function AboutFeaturesPage() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <a
-              href="tel:0988442977"
+              href="tel:0904708977"
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition"
             >
               <PhoneCall className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Hotline: 0988 442 977</span>
+              <span>Hotline: 0904 708 977</span>
             </a>
 
             <Link
@@ -95,7 +95,7 @@ export default async function AboutFeaturesPage() {
 
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
               <a
-                href="tel:0988442977"
+                href="tel:0904708977"
                 className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-white text-indigo-900 hover:bg-indigo-50 transition shadow-md whitespace-nowrap"
               >
                 <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
@@ -106,13 +106,13 @@ export default async function AboutFeaturesPage() {
                     Số điện thoại CSKH
                   </span>
                   <span className="text-lg font-extrabold tracking-wide text-slate-900 whitespace-nowrap">
-                    0988 442 977
+                    0904 708 977
                   </span>
                 </div>
               </a>
 
               <a
-                href="https://zalo.me/0988442977"
+                href="https://zalo.me/0904708977"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white transition shadow-md whitespace-nowrap"
@@ -125,7 +125,7 @@ export default async function AboutFeaturesPage() {
                     Zalo Hỗ trợ
                   </span>
                   <span className="text-lg font-extrabold tracking-wide whitespace-nowrap">
-                    0988 442 977
+                    0904 708 977
                   </span>
                 </div>
               </a>
@@ -275,20 +275,20 @@ export default async function AboutFeaturesPage() {
           </div>
           <div className="flex flex-wrap items-center gap-4 font-bold text-slate-800">
             <a
-              href="tel:0988442977"
+              href="tel:0904708977"
               className="inline-flex items-center gap-1.5 text-emerald-700 hover:underline"
             >
               <PhoneCall className="w-4 h-4" />
-              Tổng đài CSKH: 0988 442 977
+              Tổng đài CSKH: 0904 708 977
             </a>
             <a
-              href="https://zalo.me/0988442977"
+              href="https://zalo.me/0904708977"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-sky-600 hover:underline"
             >
               <MessageCircle className="w-4 h-4" />
-              Zalo: 0988 442 977
+              Zalo: 0904 708 977
             </a>
             <Link
               href={dashboardHref}
